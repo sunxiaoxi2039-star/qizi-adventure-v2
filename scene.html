@@ -363,8 +363,9 @@
 <script>window.QZ_EMBED=true;</script>
 <script src="i18n_ui.js?v=4" onerror="this.remove()"></script>
 <script src="qz-lang.js?v=1"></script>
-<script src="qz-gate.js?v=1"></script>
-<script src="qz-engine.js?v=12"></script>
+<script src="qz-gate.js?v=2"></script>
+<script src="qz-audio.js?v=1"></script>
+<script src="qz-engine.js?v=13"></script>
 <script>
 /* 场景选择:?w=N → scenes/sceneNN.js */
 (function(){
@@ -475,7 +476,7 @@ newGLTF().load('assets/models/anim/bunny_idle.glb',g=>{
 let actx=null,noise=null;
 function ensureAudio(){
   if(actx)return;
-  try{actx=new (window.AudioContext||window.webkitAudioContext)();
+  try{actx=(window.QZA&&QZA.context())||new (window.AudioContext||window.webkitAudioContext)();
     const b=actx.createBuffer(1,actx.sampleRate*.5,actx.sampleRate),d=b.getChannelData(0);
     for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;noise=b;}catch(e){}
 }

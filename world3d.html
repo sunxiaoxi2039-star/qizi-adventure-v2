@@ -155,7 +155,8 @@
 </style>
 <script src="i18n_ui.js?v=4" onerror="this.remove()"></script>
 <script src="qz-lang.js?v=1"></script>
-<script src="qz-gate.js?v=1"></script>
+<script src="qz-gate.js?v=2"></script>
+<script src="qz-audio.js?v=1"></script>
 </head>
 <body>
 <div id="app"></div>
@@ -573,7 +574,7 @@
 <script src="assets/voice/manifest.js?v=14"></script>
 <script>window.QZ_EMBED=true;</script>
 <script src="qz-profile.js?v=3"></script>
-<script src="qz-engine.js?v=12"></script>
+<script src="qz-engine.js?v=13"></script>
 <!-- 长卷地图已退役(拍板:世界本身就是地图)。文件保留作草稿,不再加载;
      引擎 buildMap() 检测不到 QZMAP 自动回落章节卡列表。index.html 离线版按拍板保留原样。 -->
 <script src="world_decor.js?v=1" onerror="this.remove()"></script>
@@ -807,7 +808,7 @@ function noiseBuf(ctx){
 function startAmbient(){
   if(actx)return;
   try{
-    actx=new (window.AudioContext||window.webkitAudioContext)();
+    actx=(window.QZA&&QZA.context())||new (window.AudioContext||window.webkitAudioContext)();
     ambGain=actx.createGain();ambGain.gain.value=CFG.ambient*.3;ambGain.connect(actx.destination);
     const buf=noiseBuf(actx);
     // 小溪水声(柔和)
@@ -852,12 +853,13 @@ function pop(){
 let VO3=null,VO3L=null,curAudio3=null,audioUnlocked=false;
 if(window.VOICE_MANIFEST&&window.VOICE_MANIFEST.lines){VO3={};VO3L={};
   Object.values(window.VOICE_MANIFEST.lines).forEach(o=>{if(o.lang==='zh'){VO3[o.text]=o.file;VO3L[o.text]=o;}});}
-addEventListener('pointerdown',function unlock(){
-  audioUnlocked=true;
-  try{const a=new Audio();a.muted=true;a.play().catch(()=>{});}catch(e){}
-  removeEventListener('pointerdown',unlock);
-},{once:true});
-window.__stop3D=()=>{try{if(curAudio3)curAudio3.pause();}catch(e){}try{speechSynthesis.cancel();}catch(e){}};
+addEventListener('pointerdown',()=>{audioUnlocked=true;},{once:true});   /* 放声的开锁在 qz-audio.js */
+window.__stop3D=()=>{try{if(window.QZA)QZA.stop();else if(curAudio3)curAudio3.pause();}catch(e){}try{speechSynthesis.cancel();}catch(e){}};
+/* 全站共用一个声音元件:iPhone 上新开的元件放不出声 */
+function voice3(src){
+  if(window.QZA)return QZA.play(src,CFG.voice);
+  const a=new Audio(src);a.volume=CFG.voice;a.play().catch(()=>{});return a;
+}
 function say3(t){
   window.__lastSaid={t:t,vo:!!(VO3&&VO3[t])};
   if(CFG.voice<=0)return;
@@ -870,13 +872,11 @@ function say3(t){
   if(lang!=='zh')file=(line&&line.tr&&line.tr[lang]&&line.tr[lang].file)||null; // 没有这门语言的 mp3 就静默,不放中文
   if(file){try{
     if(curAudio3)curAudio3.pause();
-    curAudio3=new Audio('assets/voice/'+file);
-    curAudio3.volume=CFG.voice;
-    curAudio3.play().catch(()=>{});
+    curAudio3=voice3('assets/voice/'+file);
     try{speechSynthesis.cancel();}catch(e){}
     return;}catch(e){}}
   /* 没有 mp3:停掉上一句,保持安静 */
-  try{if(curAudio3)curAudio3.pause();}catch(e){}
+  try{if(window.QZA)QZA.stop();else if(curAudio3)curAudio3.pause();}catch(e){}
   try{speechSynthesis.cancel();}catch(e){}
 }
 
@@ -1867,7 +1867,7 @@ function sayId3(id){
     if(lang!=='zh')f=(line.tr&&line.tr[lang]&&line.tr[lang].file)||null; // 同上:德/英模式不放中文
     if(!f)return;
     if(curAudio3)curAudio3.pause();
-    curAudio3=new Audio('assets/voice/'+f);curAudio3.volume=CFG.voice;curAudio3.play().catch(()=>{});
+    curAudio3=voice3('assets/voice/'+f);
   }catch(e){}
 }
 const rompGroup=new THREE.Group();scene.add(rompGroup);

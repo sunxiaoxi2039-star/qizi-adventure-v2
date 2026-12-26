@@ -284,22 +284,21 @@ let VOMAP=null,VOID=null,curAudio=null;
 /* 语言：zh / en / de（localStorage 键 qz_lang，与 3D 版共用）。定语言和翻译都在 qz-lang.js。 */
 let LANG=(window.QZLANG&&QZLANG.get())||LS.get("qz_lang")||"zh";
 if(LANG!=="zh"&&LANG!=="en"&&LANG!=="de")LANG="zh";
-/* 手机音频解锁：首次触摸前 say() 直接丢弃；首次 pointerdown 播一次静音 */
+/* 第一次点按之前 say() 直接丢弃。放声的「开锁」在 qz-audio.js(touchend / click,iPhone 认这两个) */
 let audioUnlocked=false;
-window.addEventListener("pointerdown",()=>{
-  if(audioUnlocked)return;audioUnlocked=true;
-  try{const a=new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
-    a.volume=0;a.play().catch(()=>{});}catch(e){}
-},{once:true,capture:true});
+["pointerdown","keydown"].forEach(t=>window.addEventListener(t,()=>{audioUnlocked=true;},{capture:true,passive:true}));
 function loadVO(j){if(!j||!j.lines)return;VOMAP={};VOID={};
   Object.entries(j.lines).forEach(([id,o])=>{VOID[id]=o;if(o.lang==="zh")VOMAP[o.text]=o;});}
 if(window.VOICE_MANIFEST)loadVO(window.VOICE_MANIFEST);
 else fetch("assets/voice/manifest.json").then(r=>r.ok?r.json():null).then(loadVO).catch(()=>{});
-function playVO(f){try{if(curAudio)curAudio.pause();curAudio=new Audio("assets/voice/"+f);
-  curAudio.play().catch(()=>{});try{speechSynthesis.cancel();}catch(e){}return true;}catch(e){return false;}}
+/* 全站共用一个声音元件(qz-audio.js),每句只换 src——iPhone 上新开的元件放不出声 */
+function playVO(f){try{const src="assets/voice/"+f;
+  if(window.QZA)curAudio=QZA.play(src);
+  else{if(curAudio)curAudio.pause();curAudio=new Audio(src);curAudio.play().catch(()=>{});}
+  try{speechSynthesis.cancel();}catch(e){}return true;}catch(e){return false;}}
 /* 缺音频时静默:只停掉上一句(免得旧声音配新字幕),不出任何声音 */
 function hush(){
-  try{if(curAudio)curAudio.pause();}catch(e){}
+  try{if(window.QZA)QZA.stop();else if(curAudio)curAudio.pause();}catch(e){}
   try{speechSynthesis.cancel();}catch(e){}}
 /* 播放一条 manifest 行：非中文放 line.tr[LANG].file；没有这门语言的 mp3 就静默(德/英模式里绝不放中文配音) */
 /* 文字三语:优先复用 manifest 里的 tr 译文(声画同源),短语和临时拼的句子走 QZ_T2 词典(qz-lang.js);找不到回落中文 */
@@ -318,7 +317,7 @@ function playLine(line){
   return line.file?playVO(line.file):false;
 }
 /* 合并态双声道互斥:开口前静掉 3D 世界的嘴,自己被打断由 __stop2D 提供 */
-window.__stop2D=()=>{try{if(curAudio)curAudio.pause();}catch(e){}try{speechSynthesis.cancel();}catch(e){}};
+window.__stop2D=()=>{try{if(window.QZA)QZA.stop();else if(curAudio)curAudio.pause();}catch(e){}try{speechSynthesis.cancel();}catch(e){}};
 function sayId(id){if(!soundOn||!audioUnlocked)return;
   /* 这三句表扬只录了中文;德/英模式换成清单里现成的德/英表扬那句 */
   if(LANG!=="zh"&&/^sys_praise\d$/.test(id)&&VOID&&VOID["sys_praise_"+LANG])id="sys_praise_"+LANG;
@@ -329,7 +328,7 @@ function say(t){if(!soundOn||!audioUnlocked)return;
   hush();}
 let actx=null;
 function tone(seq){if(!soundOn)return;
-  try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();let t=actx.currentTime;
+  try{actx=actx||(window.QZA&&QZA.context())||new(window.AudioContext||window.webkitAudioContext)();let t=actx.currentTime;
     for(const[f,d]of seq){const o=actx.createOscillator(),g=actx.createGain();
       o.frequency.value=f;o.type="triangle";o.connect(g);g.connect(actx.destination);
       g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.11,t+.025);
@@ -1320,7 +1319,7 @@ window.addEventListener("resize",()=>{});
 let ambNodes=null;
 function startAmbient(){
   if(!soundOn||ambNodes)return;
-  try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();
+  try{actx=actx||(window.QZA&&QZA.context())||new(window.AudioContext||window.webkitAudioContext)();
     const master=actx.createGain();master.gain.value=0.0;master.connect(actx.destination);
     master.gain.linearRampToValueAtTime(0.06,actx.currentTime+1.5);
     const freqs=[174,261,329];const oscs=[];
@@ -1383,11 +1382,15 @@ function parentUnlockOrReset(){
     /* ⚠️ 绝不能用 localStorage.clear():会连别的孩子的档案、档案列表、语言音量一起抹掉。
        只清「当前这个孩子」的进度键。 */
     const who=(window.QZP&&QZP.active&&QZP.active().name)||"这个孩子";
-    if(confirm(t2("将清零【"+who+"】的全部进度，从第一关重新开始。\n（其他孩子的存档不受影响）\n\n确定吗？"))){
+    const wipe=()=>{
+      /* ⚠️ 绝不能用 localStorage.clear():会连别的孩子的档案、档案列表、语言音量一起抹掉。
+         只清「当前这个孩子」的进度键。 */
       [LSP,LSS,"qz2_freeplay","qz2_sess","qz2_praise"].forEach(k=>LS.del(k));
       for(let d=0;d<400;d++)LS.del(LST+d);
       location.reload();
-    }
+    };
+    if(window.QZGate)QZGate.confirm(t2("将清零【"+who+"】的全部进度，从第一关重新开始。\n（其他孩子的存档不受影响）\n\n确定吗？"),
+      yes=>{if(yes)wipe();});
   }
 }
 buildMap();refreshStars();

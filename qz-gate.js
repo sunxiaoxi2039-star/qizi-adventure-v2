@@ -117,13 +117,16 @@
         } else if (typed.length < 3) typed += k;
         out.textContent = typed;
       }
+      /* 只认「在这个键上按下去」的点:长按 3 秒后松手那一下会落在刚冒出来的键上,不能算 */
+      var armed = null;
       ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✓"].forEach(function (k) {
         var b = el("button", "height:50px;border:none;border-radius:14px;font-size:22px;font-weight:800;cursor:pointer;" +
           "background:" + (k === "✓" ? "#77B77A" : "#fff") + ";color:" + (k === "✓" ? "#fff" : "#5a4326") +
           ";box-shadow:0 2px 0 #EFE4CC,0 3px 8px rgba(120,80,20,.12);", k);
         b.type = "button";
         b.setAttribute("data-k", k);
-        b.onclick = function () { press(k); };
+        b.addEventListener("pointerdown", function () { armed = k; });
+        b.onclick = function (e) { if (e.detail !== 0 && armed !== k) return; armed = null; press(k); };
         pad.appendChild(b);
       });
       box.appendChild(pad);
@@ -136,10 +139,57 @@
       document.addEventListener("keydown", keyHandler);
     }
 
-    mask.addEventListener("click", function (e) { if (e.target === mask) close(); });
+    var downOnMask = false;
+    mask.addEventListener("pointerdown", function (e) { downOnMask = e.target === mask; });
+    mask.addEventListener("click", function (e) { if (e.target === mask && downOnMask) close(); });
     document.body.appendChild(mask);
     stepHold();
   }
 
-  window.QZGate = { open: open };
+  /* 页面里的对话框:试玩页跑在沙盒里,浏览器自带的 alert / confirm / prompt 会被直接吞掉 */
+  function dialog(opts, done) {
+    if (document.getElementById("qzDlg")) return;
+    var mask = el("div", "position:fixed;inset:0;z-index:210;background:rgba(40,30,15,.6);display:flex;" +
+      "align-items:center;justify-content:center;padding:16px;overflow:auto;" +
+      "font-family:'PingFang SC','Microsoft YaHei',system-ui,sans-serif;");
+    mask.id = "qzDlg";
+    mask.setAttribute("role", "dialog");
+    var box = el("div", "width:100%;max-width:340px;background:#FBF9F4;border-radius:22px;padding:20px 18px 16px;" +
+      "color:#5a4326;box-shadow:0 16px 44px rgba(60,40,10,.35);margin:auto;");
+    box.appendChild(el("div", "white-space:pre-line;font-size:16px;line-height:1.6;margin-bottom:14px;", opts.text));
+    var input = null;
+    if (opts.input != null) {
+      input = el("input", "width:100%;box-sizing:border-box;font-size:17px;padding:10px;border:2px solid #EADFC8;" +
+        "border-radius:12px;margin-bottom:12px;background:#fff;color:#2D2B28;");
+      input.value = opts.input;
+      box.appendChild(input);
+    }
+    var row = el("div", "display:flex;gap:10px;justify-content:flex-end;");
+    function close(value) { mask.remove(); if (done) done(value); }
+    function button(label, bg, fg, value) {
+      var b = el("button", "border:none;border-radius:999px;padding:10px 22px;font-size:16px;font-weight:800;cursor:pointer;" +
+        "font-family:inherit;background:" + bg + ";color:" + fg + ";", label);
+      b.type = "button";
+      b.onclick = function () { close(value()); };
+      row.appendChild(b);
+      return b;
+    }
+    if (opts.cancel) button(T("取消"), "#F1EADB", "#8a6a3a", function () { return input ? null : false; }).setAttribute("data-no", "");
+    var ok = button(T("好的"), "#77B77A", "#fff", function () { return input ? input.value : true; });
+    ok.setAttribute("data-ok", "");
+    box.appendChild(row);
+    mask.appendChild(box);
+    document.body.appendChild(mask);
+    if (input) {
+      input.addEventListener("keydown", function (e) { if (e.key === "Enter") ok.click(); });
+      try { input.focus(); input.select(); } catch (e) {}
+    }
+  }
+
+  window.QZGate = {
+    open: open,
+    confirm: function (text, done) { dialog({ text: text, cancel: true }, done); },
+    prompt: function (text, def, done) { dialog({ text: text, cancel: true, input: def || "" }, done); },
+    alert: function (text, done) { dialog({ text: text }, done); }
+  };
 })();

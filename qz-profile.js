@@ -196,30 +196,39 @@
           var id = +el.dataset.del, p = readList().filter(function (x) { return x.id === id; })[0];
           /* 删进度恢复不了:先过大人门(qz-gate.js),门没加载就不删 */
           if (window.QZGate) window.QZGate.open(function () {
-            if (confirm(T("删除「" + (p ? disp(p.name) : "") + "」的全部进度？不能恢复哦。"))) { QZP.remove(id); render(); }
+            window.QZGate.confirm(T("删除「" + (p ? disp(p.name) : "") + "」的全部进度？不能恢复哦。"),
+              function (yes) { if (yes) { QZP.remove(id); render(); } });
           });
         };
       });
       box.querySelector("#qzpAdd").onclick = function () {
+        if (!window.QZGate) return;
         var def = "小棋手" + (readList().length + 1), shown = T(def);
-        var n = prompt(T("这个孩子叫什么名字？"), shown);
-        if (n === null) return;
-        n = n.trim();
-        QZP.switchTo(QZP.create(n === shown ? def : n));
+        window.QZGate.prompt(T("这个孩子叫什么名字？"), shown, function (n) {
+          if (n === null) return;
+          n = n.trim();
+          QZP.switchTo(QZP.create(n === shown ? def : n));
+        });
       };
       box.querySelector("#qzpExp").onclick = function () {
+        if (!window.QZGate) return;
         var c = QZP.exportCode();
-        if (!c) { alert(T("导出失败了")); return; }
+        if (!c) { window.QZGate.alert(T("导出失败了")); return; }
+        /* 剪贴板不让写(沙盒、旧浏览器)就把码摆出来让人自己复制 */
+        var manual = function () { window.QZGate.prompt(T("复制这串存档码："), c); };
         try {
-          navigator.clipboard.writeText(c);
-          alert(T("存档码已复制！\n\n在另一台设备上打开游戏 → 谁在玩 → 导入，粘贴即可。"));
-        } catch (e) { prompt(T("复制这串存档码："), c); }
+          navigator.clipboard.writeText(c).then(function () {
+            window.QZGate.alert(T("存档码已复制！\n\n在另一台设备上打开游戏 → 谁在玩 → 导入，粘贴即可。"));
+          }, manual);
+        } catch (e) { manual(); }
       };
       box.querySelector("#qzpImp").onclick = function () {
-        var c = prompt(T("粘贴存档码（QZ1 开头）："));
-        if (!c) return;
-        if (QZP.importCode(c.trim())) location.reload();
-        else alert(T("这串码不对哦，检查一下有没有复制完整。"));
+        if (!window.QZGate) return;
+        window.QZGate.prompt(T("粘贴存档码（QZ1 开头）："), "", function (c) {
+          if (!c) return;
+          if (QZP.importCode(c.trim())) location.reload();
+          else window.QZGate.alert(T("这串码不对哦，检查一下有没有复制完整。"));
+        });
       };
       box.querySelector("#qzpClose").onclick = function () { mask.remove(); };
     }
