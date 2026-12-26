@@ -42,11 +42,16 @@
   #qzApp #map .chap.cur{max-width:440px;margin:9vh auto 20px;border-radius:26px;
     box-shadow:0 18px 50px rgba(70,45,10,.28);}
   #qzApp .nodes{justify-content:center;gap:12px;}
+  /* #qzApp * 的清零比类选择器强,课程卡的内边距和标题间距得在这里补回来 */
+  #qzApp .chap{padding:12px 14px 18px;}
+  #qzApp .chap h2{margin:2px 0 16px;flex-wrap:wrap;}
+  #qzApp header .pill:not(.icon){padding:6px 11px;}
   /* 调研定式(Candy Crush/Royal Match):全屏只有"当前该点的那一个"在呼吸发光 */
   @keyframes qzPulse{0%,100%{transform:scale(1);box-shadow:0 3px 10px rgba(120,80,20,.18);}
     50%{transform:scale(1.09);box-shadow:0 6px 22px rgba(242,199,110,.75);}}
   #qzApp .node:not(.done):not(.lock){animation:qzPulse 1.6s ease-in-out infinite;}
   #qzApp .node:not(.done):not(.lock)~.node:not(.done):not(.lock){animation:none;} /* 只许第一个呼吸 */
+  #qzApp .nodes .node.now{animation:qzNow 1.4s ease-in-out infinite;} /* 当前关:只轻轻胀缩,光圈一直在 */
   /* 大出口:课程一开,左上角常驻「回世界」——和进课程的按钮同角,孩子的家门 */
   #bigExit{position:fixed;top:12px;left:12px;z-index:66;display:none;border:none;cursor:pointer;
     background:#FBF9F4;border-radius:999px;padding:9px 16px 9px 11px;font-family:inherit;font-weight:900;
@@ -130,7 +135,27 @@
   @keyframes blink{0%,92%,100%{transform:scaleY(1);}95%{transform:scaleY(.08);}}
   @keyframes earw{0%,100%{transform:rotate(-8deg);}50%{transform:rotate(-2deg);}}
   #loader p{color:#a98a52;font-size:15px;font-weight:600;}
+  /* 手机:提示条别再被截断、别压住「下一站」和大圆钮 */
+  @media(max-width:560px){ #hint{white-space:normal;width:max-content;max-width:86vw;top:auto!important;bottom:178px;} }
+  /* 大圆钮:一进来就知道点哪里玩 */
+  #goPlay{position:fixed;right:12px;bottom:16px;z-index:40;border:none;background:transparent;display:none;
+    flex-direction:column;align-items:center;gap:10px;cursor:pointer;font-family:inherit;width:158px;padding:8px 0 0;}
+  #goPlay .gp-i{width:92px;height:92px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#A6DCA7,#56A95C);
+    color:#fff;font-size:38px;display:flex;align-items:center;justify-content:center;padding-left:8px;
+    box-shadow:0 0 0 5px #fff,0 0 0 10px #F2C76E,0 10px 26px rgba(60,120,60,.45);animation:gpulse 1.4s ease-in-out infinite;}
+  #goPlay .gp-t{background:rgba(255,255,255,.94);color:#5a4326;font-weight:900;font-size:13px;border-radius:14px;
+    padding:4px 10px;line-height:1.35;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.14);}
+  #goPlay:active .gp-i{transform:scale(.94);animation:none;}
+  @keyframes gpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
+  /* 课堂开着时,3D 世界的按钮全收起来(原来两套星星和声音钮叠在一起) */
+  body.qz-open #hud,body.qz-open #volBtn,body.qz-open #vol,body.qz-open #back,body.qz-open #mini,
+  body.qz-open #mnext,body.qz-open #goPlay,body.qz-open #qzpChip{display:none!important;}
+  /* 窄屏:「回大路」只留图,别盖住顶栏 */
+  @media(max-width:899px){ #bigExit{padding:7px;} #bigExit .bx-l{display:none;} }
 </style>
+<script src="i18n_ui.js?v=4" onerror="this.remove()"></script>
+<script src="qz-lang.js?v=1"></script>
+<script src="qz-gate.js?v=1"></script>
 </head>
 <body>
 <div id="app"></div>
@@ -159,15 +184,17 @@
    2) 约 20 秒还没进场(网慢、脚本没下完)→ 提示"还在加载"并给重试按钮;之后真加载好了,提示跟着加载层一起消失。
    只动加载层上的字和按钮,不碰游戏逻辑。 */
 (function(){
-  var lang='zh';try{lang=localStorage.getItem('qz_lang')||'zh';}catch(e){}
+  var lang='zh';try{lang=window.QZLANG?QZLANG.get():(localStorage.getItem('qz_lang')||'zh');}catch(e){}
+  if(window.QZLANG)QZLANG.applyDom(document.getElementById('loader'));
   var T={
     zh:{gl:'这台设备暂时打不开 3D 大陆',gl2:'同样的课在简版里都能玩，点下面「玩简版」',slow:'还在加载，网络有点慢…',slow2:'可以再等一会儿、重新加载，或者先玩简版',retry:'再试一次',reload:'重新加载',lite:'玩简版'},
     en:{gl:'This device can\u2019t open the 3D world yet',gl2:'All the same lessons are in the simple version below',slow:'Still loading \u2014 the network is a bit slow\u2026',slow2:'Wait a little longer, reload, or play the simple version',retry:'Try again',reload:'Reload',lite:'Simple version'},
     de:{gl:'Dieses Ger\u00e4t kann die 3D-Welt gerade nicht \u00f6ffnen',gl2:'Alle Lektionen gibt es auch in der einfachen Version unten',slow:'L\u00e4dt noch \u2013 das Netz ist etwas langsam\u2026',slow2:'Noch warten, neu laden oder die einfache Version spielen',retry:'Nochmal versuchen',reload:'Neu laden',lite:'Einfache Version'}
   };
   var t=T[lang]||T.zh, state='loading';   // loading → ok / nogl / slow
-  /* 简版 = 同目录 index.html(纯 2D,不要 WebGL、不要 importmap),带上原来的 ?ch/?all 参数 */
-  var LITE='index.html'+(location.search||'');
+  /* 简版 = 同目录 index.html(纯 2D,不要 WebGL、不要 importmap),带上原来的 ?ch/?all 参数。
+     必须带 stay:index.html 在网页上默认又跳回 world3d,不带的话「玩简版」原地打转 */
+  var LITE='index.html?stay=1'+(location.search?'&'+location.search.slice(1):'');
   function show(msg,sub,btn){
     var L=document.getElementById('loader');if(!L)return;
     L.classList.remove('off');L.classList.add('stuck');
@@ -197,10 +224,10 @@
 <div id="hint">↑↓←→ 走路 · 拖动看风景 · 滚轮放大缩小</div>
 <div id="fileWarn" style="display:none;position:fixed;top:52px;left:50%;transform:translateX(-50%);
   background:#FFF3D6;color:#9a6b1a;font-size:13px;font-weight:700;padding:8px 16px;border-radius:12px;
-  box-shadow:0 2px 10px rgba(0,0,0,.12);z-index:60;">⚠️ 当前是简化画面 — 请关掉本页，改为双击文件夹里的「启动.command」获得完整 3D 世界</div>
+  box-shadow:0 2px 10px rgba(0,0,0,.12);z-index:60;">⚠️ 当前是简化画面 — 请关掉本页，改为双击文件夹里的「打开.command」获得完整 3D 世界</div>
 <script>if(location.protocol==='file:')document.addEventListener('DOMContentLoaded',()=>{document.getElementById('fileWarn').style.display='block';});</script>
 <div id="zone"></div>
-<button id="back" onclick="window.__openCourse?__openCourse():location.href='index.html'">📖 课程</button>
+<button id="back" onclick="window.__openCourse?__openCourse():location.href='index.html?stay=1'">📖 课程</button>
 <div id="hud"></div>
 <button id="volBtn">🔊</button>
 <div id="vol">
@@ -420,7 +447,7 @@
   .shake { animation:shk .3s; }
   @keyframes shk { 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
   #world { position:relative; width:100%; }
-  #plaza { position:relative; width:100vw; margin-left:calc(50% - 50vw); height:min(76vh,calc(100vh - 200px)); border-radius:0; overflow:hidden; box-shadow:0 6px 20px rgba(80,120,90,.18); touch-action:none; cursor:pointer; background:#CFE8F7; }
+  #plaza { position:relative; width:100vw; height:min(76vh,calc(100vh - 200px)); border-radius:0; overflow:hidden; box-shadow:0 6px 20px rgba(80,120,90,.18); touch-action:none; cursor:pointer; background:#CFE8F7; }
   #plazaBg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
   #rab { position:absolute; height:30%; bottom:4%; left:50%; transform:translateX(-50%); transition:left 1.05s ease,transform .2s ease; pointer-events:none; filter:drop-shadow(0 5px 5px rgba(0,0,0,.18)); animation:bob 1.6s ease-in-out infinite; }
   @keyframes bob { 50%{ margin-bottom:6px; } }
@@ -438,6 +465,48 @@
   #insideWrap { position:relative; width:100%; aspect-ratio:16/9; border-radius:18px; overflow:hidden; box-shadow:0 6px 20px rgba(80,120,90,.28); background:#CFE8F7; }
   #insideBg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; animation:kb 16s ease-in-out infinite alternate; }
   @keyframes kb { from{ transform:scale(1) translate(0,0);} to{ transform:scale(1.12) translate(-2%,-1.5%);} }
+  /* ===== 给五岁孩子:该玩的这一关最大最亮、会轻轻动;没开的收起来 ===== */
+  .nodes { justify-content:center; align-items:center; }
+  .node .nm { line-height:1.15; text-align:center; max-width:92%; overflow:hidden; }
+  .node.now { width:140px; height:140px; font-size:18px; order:-2; filter:brightness(1.08) saturate(1.08);
+    box-shadow:0 0 0 6px #fff, 0 0 0 11px var(--gold), 0 10px 30px rgba(242,199,110,.7);
+    animation:qzNow 1.4s ease-in-out infinite; }
+  .node.now .ic { font-size:52px; line-height:1.1; }
+  .nodes .brk { order:-1; flex-basis:100%; height:6px; }
+  @keyframes qzNow { 0%,100%{transform:scale(1)} 50%{transform:scale(1.07)} }
+  .nmore { min-width:54px; height:54px; border-radius:999px; padding:0 10px; background:#EFE8DA; color:#9b8c70;
+    display:flex; align-items:center; justify-content:center; font-weight:800; font-size:16px; }
+  .chipmore { opacity:.85; }
+  .bubtext { flex:1; min-width:0; }
+  #libKey { display:block; width:max-content; max-width:100%; margin-top:6px; background:#EAF5EA; color:#3c7a41; border-radius:999px;
+    padding:2px 10px; font-size:14px; font-weight:800; }
+  #libKey[hidden] { display:none; }
+  .big.next { font-size:21px; padding:14px 34px; animation:qzNext 1.4s ease-in-out infinite; }
+  @keyframes qzNext { 0%,100%{transform:scale(1)} 50%{transform:scale(1.07)} }
+  /* 顶栏:窄屏也不许撑出屏幕 */
+  #qzApp header .ttl { min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:clamp(14px,2.8vw,18px); }
+  #qzApp header .hudr { display:flex; gap:7px; flex:none; }
+  html, body { overflow-x:clip; }
+  #backBtn[data-off] { display:none; }
+  .chap h2 { flex-wrap:wrap; }
+  @media (max-width:480px){
+    #qzApp header .ttl .ttl-txt, #worldBtn .w-txt { display:none; }
+    #qzApp header .hudr { gap:5px; }
+  }
+  /* 2D 长卷地图:当前章节点更大、会动;卡片放最上面 */
+  .qzNode.cur { width:22%; animation:qzCur 1.6s ease-in-out infinite; }
+  @keyframes qzCur { 0%,100%{transform:translate(-50%,-50%) scale(1)} 50%{transform:translate(-50%,-50%) scale(1.1)} }
+  #qzCard.kid { margin:2px 0 14px; padding:34px 22px 62px;
+    background:url("assets/ui/final/frame_card.png?v=1") center/100% 100% no-repeat; }
+  #qzCard.kid .qzCardIn { position:static; }
+  #qzCard.kid .qzPlank span { font-size:clamp(11px,3vw,15px); line-height:1.1; padding:0 9%; text-align:center; }
+  #qzCard.kid .qzLvs { align-items:center; gap:12px; margin-top:8px; }
+  #qzCard.kid .qzLv { width:72px; min-width:0; }
+  #qzCard.kid .qzLv.now { width:136px; order:-2; animation:qzNext 1.4s ease-in-out infinite;
+    filter:drop-shadow(0 0 12px rgba(242,199,110,.95)) brightness(1.06); }
+  #qzCard.kid .qzLv.now span { font-size:18px; }
+  #qzCard.kid .brk { order:-1; flex-basis:100%; height:2px; }
+  #qzCard.kid .nmore { width:48px; min-width:48px; height:48px; }
 
 </style>
 <!--/QZ_SKIN-->
@@ -447,17 +516,18 @@
     background:rgba(251,247,238,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);}
   #qzApp.on{display:flex;flex-direction:column;align-items:center;}
   #qzApp [onclick*="world3d"]{display:none!important;} /* 世界里不再需要「3D 棋境」入口 */
+  @media(max-width:640px){ #qzApp header{padding-left:60px;} }
 </style>
 <div id="qzApp">
 <!--QZ_APP-->
 <header>
-  <button class="pill" id="backBtn" style="visibility:hidden">地图</button>
-  <div class="ttl" id="ttl">🐰 棋子大冒险</div>
-  <div style="display:flex;gap:7px">
-    <button class="pill" id="worldBtn" style="display:none">🌿 看风景</button>
+  <button class="pill" id="backBtn" style="visibility:hidden" data-off>地图</button>
+  <div class="ttl" id="ttl">🐰 <span class="ttl-txt">棋子大冒险</span></div>
+  <div class="hudr">
+    <button class="pill" id="worldBtn" style="display:none">🌿 <span class="w-txt">看风景</span></button>
     <button class="pill" id="stars">0</button>
     <button class="pill icon" id="sndBtn" title="声音"></button>
-    <button class="pill icon" id="langBtn" title="语音语言">中</button>
+    <button class="pill icon" id="langBtn" title="语音语言" data-no-i18n>中</button>
     <button class="pill icon" id="parentBtn" title="家长"></button>
   </div>
 </header>
@@ -489,7 +559,7 @@
   </div>
   <div class="screen" id="map"></div>
   <div class="screen" id="game">
-    <div id="bubble"><span class="panda">🐰</span><span id="msg"></span></div>
+    <div id="bubble"><span class="panda">🐰</span><div class="bubtext" data-no-i18n><span id="msg"></span><span id="libKey" hidden></span></div></div>
     <canvas id="bd"></canvas>
     <div class="btnrow" id="btns"></div>
   </div>
@@ -502,9 +572,8 @@
 <script src="levels_demos.js?v=2" onerror="this.remove()"></script>
 <script src="assets/voice/manifest.js?v=14"></script>
 <script>window.QZ_EMBED=true;</script>
-<script src="i18n_ui.js?v=3" onerror="this.remove()"></script>
-<script src="qz-profile.js?v=2"></script>
-<script src="qz-engine.js?v=11"></script>
+<script src="qz-profile.js?v=3"></script>
+<script src="qz-engine.js?v=12"></script>
 <!-- 长卷地图已退役(拍板:世界本身就是地图)。文件保留作草稿,不再加载;
      引擎 buildMap() 检测不到 QZMAP 自动回落章节卡列表。index.html 离线版按拍板保留原样。 -->
 <script src="world_decor.js?v=1" onerror="this.remove()"></script>
@@ -693,11 +762,13 @@ $('volBtn').onclick=()=>{const v=$('vol');v.style.display=v.style.display==='blo
 let actx=null,ambGain=null;
 function saveCfg(){try{localStorage.setItem('qz3_vol',JSON.stringify(CFG));}catch(e){}}
 $('vVoice').oninput=e=>{CFG.voice=e.target.value/100;saveCfg();};
-try{$('vLang').value=localStorage.getItem('qz_lang')||'zh';}catch(e){}
-$('vLang').onchange=e=>{try{localStorage.setItem('qz_lang',e.target.value);}catch(err){}
+try{$('vLang').value=window.QZLANG?QZLANG.get():(localStorage.getItem('qz_lang')||'zh');}catch(e){}
+$('vLang').onchange=e=>{
+  if(window.QZLANG){QZLANG.set(e.target.value);return;}   /* 引擎挂着监听,2D/3D 一起换 */
+  try{localStorage.setItem('qz_lang',e.target.value);}catch(err){}
   if(window.__applyLang)__applyLang();};
 /* ===== 世界层文字三语:短语字典(zh 键)+ tt() ===== */
-const QLANG=()=>{try{return localStorage.getItem('qz_lang')||'zh';}catch(e){return 'zh';}};
+const QLANG=()=>{try{return window.QZLANG?QZLANG.get():(localStorage.getItem('qz_lang')||'zh');}catch(e){return 'zh';}};
 const T3={
  "气球村":{en:"Balloon Village",de:"Ballondorf"},
  "点心客厅":{en:"Snack Parlor",de:"Snack-Salon"},
@@ -720,7 +791,7 @@ const T3={
  "点哪走哪 · 拖动看风景 · 双指缩放":{en:"Tap to walk · drag to look · pinch to zoom",de:"Tippen zum Laufen · ziehen zum Umschauen · Zoomen mit zwei Fingern"},
  "📖 课程":{en:"📖 Lessons",de:"📖 Kurse"}
 };
-const tt=s=>{const l=QLANG();if(l==='zh')return s;const e=T3[s];return (e&&e[l])||s;};
+const tt=s=>{const l=QLANG();if(l==='zh')return s;const e=T3[s];return (e&&e[l])||(window.QZLANG?QZLANG.t(s):s);};
 const ttStop=n=>{const l=QLANG();return l==='zh'?("第"+n+"关"):(l==='en'?("Stop "+n):("Station "+n));};
 /* 面板长句:复用 manifest 里的 tr 文本(和语音同源,一次录音两处用) */
 const ttLine=s=>{const l=QLANG();if(l==='zh')return s;
@@ -792,14 +863,11 @@ function say3(t){
   if(CFG.voice<=0)return;
   if(!audioUnlocked)return; // 手机端首次触摸前浏览器禁止出声,直接丢弃
   window.__stop2D&&__stop2D();
-  const lang=(()=>{try{return localStorage.getItem('qz_lang')||'zh';}catch(e){return 'zh';}})();
+  const lang=QLANG();
   const line=VO3L&&VO3L[t];
   /* 配音红线:只播预生成的 mp3;缺音频就静默,不回落浏览器机器朗读 */
   let file=VO3&&VO3[t];
-  if(lang!=='zh'&&line&&line.tr&&line.tr[lang]){
-    if(line.tr[lang].file)file=line.tr[lang].file;
-    else if(line.tr[lang].text)file=null; // 该语言有译文却没有 mp3:静默,不拿中文配外文字幕
-  }
+  if(lang!=='zh')file=(line&&line.tr&&line.tr[lang]&&line.tr[lang].file)||null; // 没有这门语言的 mp3 就静默,不放中文
   if(file){try{
     if(curAudio3)curAudio3.pause();
     curAudio3=new Audio('assets/voice/'+file);
@@ -1220,7 +1288,7 @@ setTimeout(hideLoader,5000);
    ?nointro=1 跳过(评审/回归用)。整段只读 INTRO,不改任何既有相机逻辑。 */
 const INTRO={on:false,t:0,dur:3.6,r0:0.055,mask:null};
 function startIntro(){
-  if(/[?&]nointro/.test(location.search)||INTRO.done)return;
+  if(/[?&](nointro|ch=)/.test(location.search)||INTRO.done)return;   /* ?ch= 直接进课,别让黑幕盖住课程卡 */
   INTRO.done=true;
   const m=document.createElement('div');
   m.id='introMask';
@@ -1341,9 +1409,11 @@ function textSprite(lines,big){
   const x=c.getContext('2d');
   x.fillStyle='rgba(255,255,255,.92)';
   x.beginPath();x.roundRect(6,6,500,180,36);x.fill();
-  x.fillStyle='#7a5a2a';x.font='bold 58px "PingFang SC",sans-serif';x.textAlign='center';
-  x.fillText(lines[0],256,82);
-  if(lines[1]){x.font='bold 40px "PingFang SC",sans-serif';x.fillStyle='#a98a52';x.fillText(lines[1],256,148);}
+  x.textAlign='center';
+  const fit=(t,size,y)=>{let f=size;x.font='bold '+f+'px "PingFang SC",sans-serif';
+    while(f>22&&x.measureText(t).width>470){f-=2;x.font='bold '+f+'px "PingFang SC",sans-serif';}x.fillText(t,256,y);};
+  x.fillStyle='#7a5a2a';fit(lines[0],58,82);
+  if(lines[1]){x.fillStyle='#a98a52';fit(lines[1],40,148);}
   const t=new THREE.CanvasTexture(c);
   const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false}));
   /* 原来 9×3.4 米,比车站建筑还宽:走近时整块糊住画面,又和底部 HTML 面板显示同一句话
@@ -1646,7 +1716,7 @@ window.__goCourse=u=>{
   if(window.QZ){
     const m=/ch=(\d+)/.exec(u);
     zoneEl.style.display='none';curZone=null;
-    if(ROMP.on&&ROMP.done){ROMP.on=false;$('hint').textContent='↑↓←→ 走路 · 拖动看风景 · 滚轮放大缩小';}
+    if(ROMP.on&&ROMP.done){ROMP.on=false;$('hint').textContent=tt('↑↓←→ 走路 · 拖动看风景 · 滚轮放大缩小');}
     QZ.openChapter(m?+m[1]:1);
   }else location.href=u;
 };
@@ -1697,8 +1767,8 @@ function stationPanel(i){
   return html;
 }
 function dojoPanel(){
-  let html='<b>🟫 大棋盘道场</b><br>随时来和糯糯下一盘吃子棋，把学到的用出来！<br><span style="font-size:12px;color:#8a7a68">通关规则：过关=完成小屋里的课程；只有进入第2关·点心客厅前，需要在这里赢一局。</span>';
-  html+='<br><button onclick="__startPlay()" style="background:#56A95C">⚔️ 就在这里下棋</button>';
+  let html='<b>'+tt('🟫 大棋盘道场')+'</b><br>'+tt('随时来和糯糯下一盘吃子棋，把学到的用出来！')+'<br><span style="font-size:12px;color:#8a7a68">'+tt('通关规则：过关=完成小屋里的课程；只有进入第2关·点心客厅前，需要在这里赢一局。')+'</span>';
+  html+='<br><button onclick="__startPlay()" style="background:#56A95C">'+tt('⚔️ 就在这里下棋')+'</button>';
   return html;
 }
 function showZoneHtml(key,html){
@@ -1756,7 +1826,7 @@ function pAI(g){
   return best||legal[0];
 }
 function pPanel(extra){
-  zoneEl.innerHTML=extra+'<br><button onclick="__resetPlay()" style="background:#E8924A">🔄 再来一局</button> <button onclick="__exitPlay()" style="background:#bba98c">⬅ 退出对局</button>';
+  zoneEl.innerHTML=extra+'<br><button onclick="__resetPlay()" style="background:#E8924A">'+tt('🔄 再来一局')+'</button> <button onclick="__exitPlay()" style="background:#bba98c">'+tt('⬅ 退出对局')+'</button>';
   zoneEl.style.display='block';
 }
 function pPlace(i,j,c){pop();
@@ -1770,7 +1840,7 @@ window.__startPlay=()=>{
   pMesh.clear();playGroup.clear();achGroup.visible=false;
   player.position.set(0,0,1.6);player.rotation.y=Math.PI;moving=false;
   window.__preCamDist=camDist;camDist=15;
-  pPanel("<b>⚔️ 吃子棋 · 9路</b><br>点棋盘交叉点落子，谁先吃掉对方一颗棋子谁赢。你执黑先行！");
+  pPanel('<b>'+tt('⚔️ 吃子棋 · 9路')+'</b><br>'+tt('点棋盘交叉点落子，谁先吃掉对方一颗棋子谁赢。你执黑先行！'));
   say3("来吧！点棋盘的交叉点落子，你执黑先行！");
   step(performance.now()+1);
 };
@@ -1792,9 +1862,9 @@ function sayId3(id){
     window.__stop2D&&__stop2D();
     const line=window.VOICE_MANIFEST&&VOICE_MANIFEST.lines&&VOICE_MANIFEST.lines[id];
     if(!line)return;
-    const lang=(function(){try{return localStorage.getItem('qz_lang')||'zh';}catch(e){return 'zh';}})();
+    const lang=QLANG();
     let f=line.file;
-    if(lang!=='zh'&&line.tr&&line.tr[lang]&&line.tr[lang].file)f=line.tr[lang].file;
+    if(lang!=='zh')f=(line.tr&&line.tr[lang]&&line.tr[lang].file)||null; // 同上:德/英模式不放中文
     if(!f)return;
     if(curAudio3)curAudio3.pause();
     curAudio3=new Audio('assets/voice/'+f);curAudio3.volume=CFG.voice;curAudio3.play().catch(()=>{});
@@ -1809,7 +1879,7 @@ function startRomp(){
     m.position.set(x,1.6,z);m.userData.ph=i*1.3;m.userData.alive=true;
     rompGroup.add(m);ROMP.list.push(m);
   });
-  $('hint').textContent='🫧 去戳金泡泡！还有 5 个';
+  $('hint').textContent=tt('🫧 去戳金泡泡！还有 5 个');
   setTimeout(()=>sayId3('rp_go1'),900);
 }
 function burstAt(p){
@@ -1833,15 +1903,15 @@ function rompPop(m){
   window.__bunnyJump&&__bunnyJump();
   if(ROMP.popped>=ROMP.total){
     ROMP.done=true;
-    $('hint').textContent='🌸 全部戳完！玩得真开心！';
+    $('hint').textContent=tt('🌸 全部戳完！玩得真开心！');
     setTimeout(()=>sayId3('rp_done1'),350);
     const chm=ROMP.back.match(/^c(\d+)l/);
     const href='index.html'+(chm?('?ch='+chm[1]):'');
-    zoneEl.innerHTML='<b>🫧 撒欢结束！</b><br>玩得真开心，回去继续冒险吧！<br><button onclick="__goCourse(\''+href+'\')" style="background:#F2C76E;color:#7a5a16">回去继续冒险</button>';
+    zoneEl.innerHTML='<b>'+tt('🫧 撒欢结束！')+'</b><br>'+tt('玩得真开心，回去继续冒险吧！')+'<br><button onclick="__goCourse(\''+href+'\')" style="background:#F2C76E;color:#7a5a16">'+tt('回去继续冒险')+'</button>';
     zoneEl.style.display='block';
   }else{
     sayId3('rp_pop1');
-    $('hint').textContent='🫧 去戳金泡泡！还有 '+(ROMP.total-ROMP.popped)+' 个';
+    $('hint').textContent=tt('🫧 去戳金泡泡！还有 '+(ROMP.total-ROMP.popped)+' 个');
   }
 }
 if(ROMP.on)startRomp();
@@ -1878,7 +1948,8 @@ if(/[?&]matcap=1/.test(location.search)){
  /* 调研定式(Toca Life World):出口画的是"目的地"——雪村大道缩略图,不是抽象X */
  /* 首屏减重:缩略图用的是 2.9MB 的整张大图,改成课程浮层第一次打开时才加载(没加载完先显淡蓝圆) */
  bigExit.innerHTML='<img data-src="assets/scene_plaza.png?v=3" alt="" style="width:30px;height:30px;background:#DCEAF4;'+
-   'border-radius:50%;object-fit:cover;flex:none" onerror="this.outerHTML=\'<span class=em>🏡</span>\'">'+tt('回大路');
+   'border-radius:50%;object-fit:cover;flex:none" onerror="this.outerHTML=\'<span class=em>🏡</span>\'"><span class="bx-l">'+tt('回大路')+'</span>';
+ bigExit.setAttribute('aria-label',tt('回大路'));
  bigExit.onclick=()=>{if(window.QZ)QZ.close();};
  document.body.appendChild(bigExit);
  const qa=document.getElementById('qzApp');
@@ -1888,7 +1959,8 @@ if(/[?&]matcap=1/.test(location.search)){
    [['world','plazaBg'],['inside','insideBg']].forEach(([scr,id])=>{
      const sEl=document.getElementById(scr);if(sEl&&sEl.classList.contains('on'))need.push(document.getElementById(id));});
    need.forEach(im=>{if(im&&im.dataset&&im.dataset.src){im.src=im.dataset.src;delete im.dataset.src;}});};
- const mo=new MutationObserver(()=>{bigExit.style.display=qa.classList.contains('on')?'flex':'none';lazyBg();});
+ const mo=new MutationObserver(()=>{const open=qa.classList.contains('on');
+   bigExit.style.display=open?'flex':'none';document.body.classList.toggle('qz-open',open);lazyBg();});
  mo.observe(qa,{attributes:true,attributeFilter:['class']});
  ['world','inside'].forEach(id=>{const el=document.getElementById(id);if(el)mo.observe(el,{attributes:true,attributeFilter:['class']});});
  /* 章节卡外的空白也当出口:点到 #map 裸底=想回世界 */
@@ -2004,23 +2076,23 @@ function pClickGrid(i,j){
   if(!playMode||pOver||pBusy)return;
   if(i<0||j<0||i>=GN||j>=GN)return;
   const res=pTry(pg,i,j,1);
-  if(!res.ok){pPanel(res.suicide?"这里下了没有气，不能下哦！":"这里已经有棋子啦！");return;}
+  if(!res.ok){pPanel(tt(res.suicide?"这里下了没有气，不能下哦！":"这里已经有棋子啦！"));return;}
   pg=res.g2;pPlace(i,j,1);pRemove(res.cap);
   if(res.cap.length>0){pOver=true;
     const unlocked=dojoCredit();
-    pPanel("🎉 <b>你吃掉了糯糯的棋子，赢啦！</b><br>"+(unlocked?"🔓 点心客厅开门啦！去下一站吧！":"大棋盘记住了你的胜利！"));
+    pPanel('🎉 <b>'+tt("你吃掉了糯糯的棋子，赢啦！")+'</b><br>'+tt(unlocked?"🔓 点心客厅开门啦！去下一站吧！":"大棋盘记住了你的胜利！"));
     say3(unlocked?"你赢啦！点心客厅开门啦，去下一站吧！":"你赢啦！大棋盘记住了你的胜利！");window.__face&&__face('happy',3000);window.__bunnyJump&&__bunnyJump();step(performance.now()+1);return;}
-  pBusy=true;pPanel("糯糯想一想…");step(performance.now()+1);
+  pBusy=true;pPanel(tt("糯糯想一想…"));step(performance.now()+1);
   setTimeout(()=>{
     const m=pAI(pg);pBusy=false;
-    if(!m){pOver=true;const u2=dojoCredit();pPanel("糯糯没地方下啦，你赢了！🏆"+(u2?"<br>🔓 点心客厅开门啦！":""));step(performance.now()+1);return;}
+    if(!m){pOver=true;const u2=dojoCredit();pPanel(tt("糯糯没地方下啦，你赢了！🏆")+(u2?"<br>"+tt("🔓 点心客厅开门啦！"):""));step(performance.now()+1);return;}
     pg=m.t.g2;pPlace(m.i,m.j,2);pRemove(m.t.cap);
     if(m.t.cap.length>0){pOver=true;
-      pPanel("💔 被吃掉了一颗…没关系！记住：只剩一口气就要快逃。");
+      pPanel(tt("💔 被吃掉了一颗…没关系！记住：只剩一口气就要快逃。"));
       say3("没关系，棋子丢了可以再来，动动脑筋最重要！");}
     else{
       const danger=pGroups(pg,1).some(x=>x.libs.size===1);
-      pPanel(danger?"⚡ <b>警报！你有棋子只剩一口气！</b>":"该你下啦！");
+      pPanel(danger?"⚡ <b>"+tt("警报！你有棋子只剩一口气！")+"</b>":tt("该你下啦！"));
     }
     step(performance.now()+1);
   },1600);
@@ -2428,7 +2500,7 @@ function collide(){
       startFall('cloud',{x:zc[0]+(player.position.x-zc[0])*23/zd,z:zc[1]+(player.position.z-zc[1])*23/zd});
     }
     else{player.position.x*=76/dd;player.position.z*=76/dd;
-      edgeToast('❄️ 雪原到边啦,回头看看路吧');window.__face&&__face('surprised',900);}
+      edgeToast(tt('❄️ 雪原到边啦,回头看看路吧'));window.__face&&__face('surprised',900);}
   }
   if(!isFinite(player.position.x)||!isFinite(player.position.z))resetHome();
 }
@@ -2489,7 +2561,7 @@ function stepFall(dt){
     }else{
       FALL.on=false;splashGrp.visible=false;player.position.y=0;
       ringM.opacity=dropM.opacity=fBubM.opacity=0;
-      edgeToast('💦 扑通!星光泡泡把你托回岸边啦');window.__face&&__face('happy',1500);
+      edgeToast(tt('💦 扑通!星光泡泡把你托回岸边啦'));window.__face&&__face('happy',1500);
     }
   }else{ /* cloud:0-0.55 坠落 | 0.55-1.45 云朵弹床弹回 */
     if(t<.55){const k=t/.55;
@@ -2506,7 +2578,7 @@ function stepFall(dt){
       poof.scale.set(1+k*1.6,.5+k*.3,1+k*1.6);
     }else{
       FALL.on=false;splashGrp.visible=false;player.position.y=0;poofM.opacity=0;
-      edgeToast('☁️ 呼——云朵弹床把你弹回来啦!');window.__face&&__face('happy',1500);
+      edgeToast(tt('☁️ 呼——云朵弹床把你弹回来啦!'));window.__face&&__face('happy',1500);
       window.__bunnyJump&&__bunnyJump();
     }
   }
@@ -2634,7 +2706,7 @@ function step(now){
   fadeLabels();   // 走近时 3D 文字牌淡出,避免和底部面板"重影"
   updateZoneTint(player.position.x,player.position.z,dt);   // 六世界分区换雾色
   window.__whaleStep&&__whaleStep(dt);                       // 鲸鱼兔蹦跳+眨眼
-  miniT+=dt;if(miniT>.15){miniT=0;updMini();}
+  miniT+=dt;if(miniT>.15){miniT=0;updMini();updGo();}
   if(!playMode&&!(CLASS3D&&CLASS3D.active)&&!(ROMP.on&&ROMP.done)){
     let key=null,html=null;
     for(let i=0;i<STATIONS.length;i++){
@@ -2698,7 +2770,7 @@ function buildMini(){
     }
     const[mx,my]=mapXY(st.x,st.z);
     d.style.left=Math.max(4,Math.min(96,mx))+'%';d.style.top=Math.max(4,Math.min(96,my))+'%';
-    d.title="第"+(i+1)+"关 · "+st.name;
+    d.title=ttStop(i+1)+" · "+tt(st.name);
     d.onclick=ev=>{ev.stopPropagation();miniTravel(i);};
     m.appendChild(d);
   });
@@ -2710,12 +2782,42 @@ function buildMini(){
 }
 buildMini();
 $('mini').onclick=()=>{resetHome();say3("回到出发点啦！");};
+/* 大圆钮「▶」:一进来就指着现在该玩的那一关 */
+const goBtn=document.createElement('button');goBtn.id='goPlay';goBtn.type='button';
+goBtn.innerHTML='<span class="gp-i">▶</span><span class="gp-t"></span>';
+document.body.appendChild(goBtn);
+function goTarget(){
+  try{if(typeof syncProg==='function')syncProg();return typeof nowLevel==='function'?nowLevel():null;}catch(e){return null;}
+}
+function updGo(){
+  const busy=!loaderHidden||INTRO.on||playMode||(ROMP.on&&!ROMP.done)||zoneEl.style.display==='block'||
+    document.getElementById('qzApp').classList.contains('on');
+  const lv=busy?null:goTarget();
+  goBtn.style.display=lv?'flex':'none';
+  if(!lv)return;
+  const nm=(lv.ch.name.split('·')[0]||'').trim();
+  const txt=tt(nm)+' · '+tt(lv.name),t=goBtn.querySelector('.gp-t');
+  if(t.textContent!==txt){t.textContent=txt;goBtn.setAttribute('aria-label',txt);}
+}
+goBtn.onclick=()=>{
+  startAmbient();
+  const lv=goTarget();
+  if(!lv||!window.QZ){__openCourse();return;}
+  zoneEl.style.display='none';curZone=null;
+  if(ROMP.on&&ROMP.done){ROMP.on=false;$('hint').textContent=tt('↑↓←→ 走路 · 拖动看风景 · 滚轮放大缩小');}
+  QZ.openChapter(lv.ch.id);
+};
 window.__applyLang=function(){
   try{
+    if(window.QZLANG)['hint','fileWarn','back','vol','mini','loader'].forEach(id=>{const el=$(id);if(el)QZLANG.applyDom(el);});
     const coarse=matchMedia&&matchMedia('(pointer:coarse)').matches;
     $('hint').textContent=tt(coarse?"点哪走哪 · 拖动看风景 · 双指缩放":"↑↓←→ 走路 · 拖动看风景 · 滚轮放大缩小");
     $('back').textContent=tt("📖 课程");
-    refreshStations();buildDojoLabel();buildMini();
+    $('vLang').value=QLANG();
+    {const b=document.getElementById('bigExit');if(b){const l=b.querySelector('.bx-l');if(l)l.textContent=tt('回大路');b.setAttribute('aria-label',tt('回大路'));}}
+    /* 小屋面板按新语言重写 */
+    if(!playMode&&zoneEl.style.display==='block'&&curZone){curZone=null;zoneEl.style.display='none';}
+    refreshStations();buildDojoLabel();buildMini();updGo();
     PORTALS.forEach(p=>{if(p.label)scene.remove(p.label);
       p.label=textSprite([tt(p.name),tt("金环传送门")],false);
       p.label.position.set(p.x,6.2,p.z);scene.add(p.label);});

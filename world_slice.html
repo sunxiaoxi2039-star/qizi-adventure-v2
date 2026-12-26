@@ -20,7 +20,8 @@
 <div id="mini"><span id="mrab"></span></div>
 <div id="load">糯糯正在走进云端世界…</div>
 <script src="world_layout.js?v=1"></script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"}}</script>
+<!-- three:网页版走本地 vendor,不连外站;file:// 下 Chrome 禁模块跨文件 import,才走 CDN(和 world3d.html 一致) -->
+<script>(function(){var b=/^https?:$/.test(location.protocol)?'./vendor/three/':'https://cdn.jsdelivr.net/npm/three@0.165.0/';document.write('<script type="importmap">{"imports":{"three":"'+b+'build/three.module.js","three/addons/":"'+b+'examples/jsm/"}}<\/script>');})();</script>
 <script type="module">
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -28,7 +29,7 @@ import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 const L=window.WORLD_LAYOUT;
 document.getElementById('mini').style.backgroundImage='url('+L.miniImg+L.V+')';
 
-const DRACO=new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/libs/draco/gltf/');
+const DRACO=new DRACOLoader().setDecoderPath(/^https?:$/.test(location.protocol)?'./vendor/three/examples/jsm/libs/draco/gltf/':'https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/libs/draco/gltf/');
 const newGLTF=()=>new GLTFLoader().setDRACOLoader(DRACO);
 
 const app=document.getElementById('app');

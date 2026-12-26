@@ -3,7 +3,7 @@
    依赖接口(引擎保证):CH[], chapUnlocked(i), chRank(id), prog, freeplay(), mapSel, start(lv) */
 (function(){
 const UI="assets/ui/final/";
-const V="?v=3"; /* 资产版本;脚本自身 ?v=4 */
+const V="?v=3"; /* 资产版本;脚本自身 ?v=5 */
 const T=x=>window.__t2?window.__t2(x):x; /* 引擎的三语函数 */
 /* 四段长卷,每段承载的章节 id(从下到上) */
 const SEGS=[
@@ -64,19 +64,38 @@ function ready(){
 }
 function build(){
   const map=document.getElementById("map");
-  let ci;try{ci=(typeof mapSel==="number"&&mapSel>=0)?mapSel:curIndex();}catch(e){ci=curIndex();}
+  const{sel:ci,curIdx}=mapChapter();   /* 引擎决定停在哪一章(进来就是该玩的那一章) */
+  const fp=freeplay();
+  /* 只摆:过了的、开着的、下一个没开的。其余收起来 */
+  const nextLock=CH.findIndex((c,i)=>i>curIdx&&!(fp||chapUnlocked(i)||chapDoneIdx(i)));
+  const visible=i=>fp||chapUnlocked(i)||chapDoneIdx(i)||i===nextLock;
   const A=anchors();
-  let html='<div id="qzScroll">';
+  /* 当前章云石卡放最上面:现在该玩的那一关最大最亮 */
+  const ch=CH[ci];
+  const stars=ch.levels.filter(l=>prog[l.key]).length;
+  const{list,hidden}=mapLevels(ch);
+  let html='<div id="qzCard" class="kid"><div class="qzCardIn">'
+    +'<div class="qzPlank"><img src="'+UI+'plank_wood.png'+V+'"><span>'+T(ch.name||"")+'</span></div>'
+    +'<div class="qzRank">'+T(typeof chRank!=='undefined'?chRank(ch.id):"")+' · <img class="qzStarS" src="'+UI+'star_gold.png'+V+'"> '+stars+'/'+ch.levels.length+'</div>'
+    +'<div class="qzLvs">';
+  list.forEach(({lv,done,lock,now})=>{
+    html+='<button class="qzLv'+(lock?' lock':'')+(done?' done':'')+(now?' now':'')+'" data-k="'+lv.key+'">'
+      +'<img src="'+UI+(LV_ICON[lv.t]||"btn_pencil.png")+V+'">'
+      +(done?'<img class="qzLvStar" src="'+UI+'star_gold.png'+V+'">':'')
+      +'<span>'+T(lv.name||"")+'</span></button>';
+  });
+  if(list.some(x=>x.now))html+='<i class="brk"></i>';
+  if(hidden)html+='<div class="nmore">+'+hidden+'</div>';
+  html+='</div></div></div><div id="qzScroll">';
+  let drawn=0;
   for(let si=SEGS.length-1;si>=0;si--){ // 顶(天空城)在上
+    const ids=SEGS[si].ids.filter(id=>{const i=CH.findIndex(c=>c.id===id);return i>=0&&A[id]&&visible(i);});
+    if(!ids.length)continue;           // 整段都还没开:收起来
     html+='<div class="qzSeg" data-seg="'+si+'"><img class="qzBg" src="'+UI+SEGS[si].img+V+'" onerror="window.QZMAP._bgFail&&QZMAP._bgFail()">';
-    if(si<SEGS.length-1)html+='<div class="qzSeam"></div>';
+    if(drawn++)html+='<div class="qzSeam"></div>';
     // 背景已烘焙建筑,不再叠图标
-
-    SEGS[si].ids.forEach(id=>{
-      const i=CH.findIndex(c=>c.id===id);
-      if(i<0)return;
-      const a=A[id];if(!a)return;
-      const isCur=i===ci;
+    ids.forEach(id=>{
+      const i=CH.findIndex(c=>c.id===id),a=A[id],isCur=i===ci;
       html+='<button class="qzNode'+(isCur?' cur':'')+'" style="left:'+a.x+'%;top:'+a.y+'%" data-i="'+i+'">'
         +'<img src="'+nodeImg(i,isCur)+'">'
         +(isCur?'<img class="qzPin" src="'+UI+'pin_bunny.png'+V+'">':'')
@@ -85,45 +104,22 @@ function build(){
     html+='</div>';
   }
   html+='</div>';
-  /* 底部当前章云石卡 */
-  const ch=CH[ci];
-  const stars=ch.levels.filter(l=>prog[l.key]).length;
-  html+='<div id="qzCard"><img class="qzCardBg" src="'+UI+'frame_card.png'+V+'">'
-    +'<div class="qzCardIn">'
-    +'<div class="qzPlank"><img src="'+UI+'plank_wood.png'+V+'"><span>'+T(ch.name||"")+'</span></div>'
-    +'<div class="qzRank">'+T(typeof chRank!=='undefined'?chRank(ch.id):"")+' · <img class="qzStarS" src="'+UI+'star_gold.png'+V+'"> '+stars+'/'+ch.levels.length+'</div>'
-    +'<div class="qzLvs">';
-  ch.levels.forEach((lv,li)=>{
-    const done=!!prog[lv.key];
-    const flatIdx=FLAT.indexOf(lv);
-    const openIdx=FLAT.findIndex(l=>!prog[l.key]);
-    const locked=!freeplay()&&openIdx>=0&&flatIdx>openIdx;
-    html+='<button class="qzLv'+(locked?' lock':'')+(done?' done':'')+'" data-k="'+lv.key+'">'
-      +'<img src="'+UI+(LV_ICON[lv.t]||"btn_pencil.png")+V+'">'
-      +(done?'<img class="qzLvStar" src="'+UI+'star_gold.png'+V+'">':'')
-      +'<span>'+T(lv.name||"")+'</span></button>';
-  });
-  html+='</div></div></div>';
   map.innerHTML=html;
   /* 事件 */
   map.querySelectorAll(".qzNode").forEach(b=>{
     b.onclick=()=>{
       const i=+b.dataset.i;
-      if(!chapUnlocked(i)){typeof mapToast!=='undefined'&&mapToast("先通过前面的章节哦");typeof say!=='undefined'&&say("先通过前面的章节哦");return;}
-      mapSel=i;build();
-      document.querySelector("#qzCard").scrollIntoView({behavior:"smooth",block:"end"});
+      if(!(fp||chapUnlocked(i)||chapDoneIdx(i))){typeof mapToast!=='undefined'&&mapToast("先通过前面的章节哦");typeof say!=='undefined'&&say("先通过前面的章节哦");return;}
+      mapSel=i;mapPicked=true;build();mapTop();
     };
   });
   map.querySelectorAll(".qzLv").forEach(b=>{
     b.onclick=()=>{
-      if(b.classList.contains("lock")){typeof say!=='undefined'&&say("先通过前面的关卡哦");return;}
+      if(b.classList.contains("lock")){typeof mapToast!=='undefined'&&mapToast("先通过前面的关卡哦！");typeof say!=='undefined'&&say("先通过前面的关卡哦");return;}
       const lv=FLAT.find(l=>l.key===b.dataset.k);
       if(lv)start(lv);
     };
   });
-  /* 首次滚到当前章所在段 */
-  const curBtn=map.querySelector(".qzNode.cur");
-  if(curBtn)setTimeout(()=>{try{curBtn.scrollIntoView({block:"center"});}catch(e){}},60);
 }
 window.QZMAP={build,ready,anchors,SEGS,LANDMARKS};
 })();

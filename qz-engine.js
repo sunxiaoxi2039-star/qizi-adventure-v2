@@ -271,6 +271,9 @@ function draw(){
   if(lastMove){const[c,r,v]=lastMove;
     cx.strokeStyle=v===1?"#fff":"#333";cx.lineWidth=2.5;
     cx.beginPath();cx.arc(px(c),px(r),R*.45,0,7);cx.stroke();}
+  /* 棋盘上的「气」是要学的字,照画;德/英模式在气泡里给译法 */
+  const key=$("libKey");
+  if(key){const on=LANG!=="zh"&&marks.some(m=>m.t==="lib");key.hidden=!on;if(on)key.textContent=t2("气（图例）");}
 }
 
 /* ---------- 声音 ---------- */
@@ -278,8 +281,8 @@ function draw(){
    不再回落浏览器机器朗读;选机器嗓音的函数和家长区的音色下拉也一并去掉。
    下面仅剩的 speechSynthesis.cancel() 只用来掐掉别处可能残留的机器音,不会出声。 */
 let VOMAP=null,VOID=null,curAudio=null;
-/* 语音语言：zh / en / de（localStorage 键 qz_lang，与 3D 版共用） */
-let LANG=LS.get("qz_lang")||"zh";
+/* 语言：zh / en / de（localStorage 键 qz_lang，与 3D 版共用）。定语言和翻译都在 qz-lang.js。 */
+let LANG=(window.QZLANG&&QZLANG.get())||LS.get("qz_lang")||"zh";
 if(LANG!=="zh"&&LANG!=="en"&&LANG!=="de")LANG="zh";
 /* 手机音频解锁：首次触摸前 say() 直接丢弃；首次 pointerdown 播一次静音 */
 let audioUnlocked=false;
@@ -298,28 +301,28 @@ function playVO(f){try{if(curAudio)curAudio.pause();curAudio=new Audio("assets/v
 function hush(){
   try{if(curAudio)curAudio.pause();}catch(e){}
   try{speechSynthesis.cancel();}catch(e){}}
-/* 播放一条 manifest 行：非中文优先 line.tr[LANG].file；该语言有译文却没有 mp3 时静默；没有译文则回落中文 mp3 */
-/* 文字三语:优先复用 manifest 里的 tr 译文(声画同源),短语走 QZ_T2 词典;找不到回落中文 */
+/* 播放一条 manifest 行：非中文放 line.tr[LANG].file；没有这门语言的 mp3 就静默(德/英模式里绝不放中文配音) */
+/* 文字三语:优先复用 manifest 里的 tr 译文(声画同源),短语和临时拼的句子走 QZ_T2 词典(qz-lang.js);找不到回落中文 */
 function t2(x){
   if(LANG==="zh"||!x)return x;
-  const l=VOMAP&&VOMAP[x];
-  if(l&&l.tr&&l.tr[LANG]&&l.tr[LANG].text)return l.tr[LANG].text;
-  const d=window.QZ_T2&&window.QZ_T2[x];
-  return (d&&d[LANG])||x;
+  return window.QZLANG?QZLANG.t(x,LANG):x;
 }
 window.__t2=t2; /* qz-map 等外部渲染器共用 */
 function playLine(line){
   if(!line)return false;
-  if(LANG!=="zh"&&line.tr&&line.tr[LANG]){
-    const tr=line.tr[LANG];
-    if(tr.file&&playVO(tr.file))return true;
-    if(tr.text){hush();return true;}
+  if(LANG!=="zh"&&line.lang!==LANG){
+    const tr=line.tr&&line.tr[LANG];
+    if(tr&&tr.file&&playVO(tr.file))return true;
+    hush();return true;
   }
   return line.file?playVO(line.file):false;
 }
 /* 合并态双声道互斥:开口前静掉 3D 世界的嘴,自己被打断由 __stop2D 提供 */
 window.__stop2D=()=>{try{if(curAudio)curAudio.pause();}catch(e){}try{speechSynthesis.cancel();}catch(e){}};
-function sayId(id){if(!soundOn||!audioUnlocked)return;if(VOID&&VOID[id]){window.__stop3D&&__stop3D();playLine(VOID[id]);}}
+function sayId(id){if(!soundOn||!audioUnlocked)return;
+  /* 这三句表扬只录了中文;德/英模式换成清单里现成的德/英表扬那句 */
+  if(LANG!=="zh"&&/^sys_praise\d$/.test(id)&&VOID&&VOID["sys_praise_"+LANG])id="sys_praise_"+LANG;
+  if(VOID&&VOID[id]){window.__stop3D&&__stop3D();playLine(VOID[id]);}}
 function say(t){if(!soundOn||!audioUnlocked)return;
   window.__stop3D&&__stop3D();
   if(VOMAP&&VOMAP[t]&&playLine(VOMAP[t]))return;
@@ -334,7 +337,14 @@ function tone(seq){if(!soundOn)return;
       o.start(t);o.stop(t+d);t+=d*.9;}}catch(e){}}
 const sPlace=()=>tone([[440,.08]]),sCap=()=>tone([[660,.1],[880,.12]]),
       sWin=()=>tone([[523,.12],[659,.12],[784,.12],[1047,.25]]),sNo=()=>tone([[180,.18]]);
-function msg(t,speak){lastMsg=t;$("msg").textContent=t2(t);if(speak!==false)say(t);}
+/* t 可以是一句,也可以是几段(按段翻译再拼起来;语音仍按中文原句找) */
+let lastParts=[];
+function renderMsg(){$("msg").textContent=lastParts.map(t2).join(LANG==="zh"?"　":" ");}
+function msg(t,speak){
+  lastParts=[].concat(t).filter(Boolean);lastMsg=lastParts.join("　");
+  renderMsg();
+  if(speak!==false)say(lastMsg);
+}
 function confetti(){
   // 樱花满屏(孩子的胜利礼)
   for(let i=0;i<34;i++){
@@ -374,6 +384,7 @@ function chRank(id){
   return"";
 }
 let mapSel=-1; /* 用户点 chip 选中的章节；-1=自动跟随当前进度 */
+let mapPicked=false; /* true=孩子/家长亲手点的章节;false=深链或自动,章节一过完就跳到下一章 */
 function mapToast(t){
   t=t2(t);
   let d=$("mapToast");
@@ -381,16 +392,83 @@ function mapToast(t){
   d.textContent=t;d.classList.add("on");
   clearTimeout(mapToast._t);mapToast._t=setTimeout(()=>d.classList.remove("on"),2200);
 }
+/* 现在该玩的那一关 = 第一个还没过的 */
+const nowLevel=()=>FLAT.find(l=>!prog[l.key])||null;
+/* 地图上显示哪一章:点过的章;否则当前章 */
+function mapChapter(){
+  const now=nowLevel(),curIdx=now?CH.indexOf(now.ch):CH.length-1;
+  let sel=mapSel;
+  if(sel<0||sel>=CH.length||!(freeplay()||chapUnlocked(sel)||chapDone(sel)))sel=curIdx;
+  else if(!mapPicked&&chapDone(sel))sel=curIdx;   /* ?ch=1 指向学完的章时,停在该玩的那一关 */
+  return{sel,curIdx,now};
+}
+/* 一章里要摆出来的关:过了的、现在这关、再露 1 个没开的;其余收起来记个数 */
+function mapLevels(ch){
+  const fp=freeplay(),now=nowLevel(),openIdx=now?FLAT.indexOf(now):FLAT.length;
+  const list=[];let locked=0,hidden=0;
+  ch.levels.forEach(lv=>{
+    const done=!!prog[lv.key],lock=!fp&&!done&&FLAT.indexOf(lv)>openIdx;
+    if(lock&&++locked>1){hidden++;return;}
+    list.push({lv,done,lock,now:lv===now});
+  });
+  return{list,hidden};
+}
 function buildMap(){
   if(window.QZMAP){try{QZMAP.build();return;}catch(err){console.warn('QZMAP fallback',err);}}
   const m=$("map");m.innerHTML="";
   const fp=freeplay();
-  /* 当前章 = 第一个未完成的章（顺序解锁下即"第一个未完成且已解锁"） */
-  let curIdx=CH.findIndex((c,i)=>!chapDone(i));
-  if(curIdx<0)curIdx=CH.length-1;
-  let sel=mapSel;
-  if(sel<0||sel>=CH.length||!(fp||chapUnlocked(sel)))sel=curIdx;
-  /* 顶部晋升路线：25K→10K→5K 实线（按整章通关比例填充），之后灰色虚段=未来内容 */
+  const{sel,curIdx}=mapChapter();
+  /* 当前章：完整卡片 + 📍 大头针(放最上面,进来就看见该玩的那一关) */
+  const ch=CH[sel];
+  const d=document.createElement("div");d.className="chap cur";d.style.borderColor=ch.color;
+  const done=ch.levels.filter(l=>prog[l.key]).length;
+  const ZIMG={1:"zone_gate",7:"zone_lounge",8:"zone_spring",10:"zone_temple"};
+  const zi=ZIMG[ch.id]?`<img src="assets/v2/${ZIMG[ch.id]}.png" style="width:100%;height:88px;object-fit:cover;border-radius:14px;margin-bottom:8px" onerror="this.remove()">`:"";
+  const rk=chRank(ch.id);
+  d.innerHTML=`<span class="pin">📍</span>`+zi+`<h2>${ch.emo} ${t2(ch.name)}${rk?`<span class="rankb">${t2(rk)}</span>`:""}<span class="cnt">⭐${done}/${ch.levels.length}</span></h2>`;
+  const ns=document.createElement("div");ns.className="nodes";
+  const{list,hidden}=mapLevels(ch);
+  list.forEach(({lv,done,lock,now})=>{
+    const n=document.createElement("div");
+    n.className="node"+(lock?" lock":"")+(done?" done":"")+(now?" now":"");
+    n.dataset.k=lv.key;
+    if(!lock)n.style.background=ch.color;
+    n.innerHTML=`<span class="ic">${lock?"🔒":lv.ic}</span><span class="nm">${t2(lv.name)}</span>`;
+    n.onclick=()=>{if(lock){mapToast("先通过前面的关卡哦！");msg("先通过前面的关卡哦！",false);say("先通过前面的关卡哦");return;}start(lv);};
+    ns.appendChild(n);
+  });
+  if(list.some(x=>x.now)){const br=document.createElement("i");br.className="brk";ns.appendChild(br);} /* 当前关单独占一行 */
+  if(hidden){const x=document.createElement("div");x.className="nmore";x.textContent="+"+hidden;x.title=t2("还有 "+hidden+" 关");ns.appendChild(x);}
+  d.appendChild(ns);m.appendChild(d);
+  /* 章节 chips：过了的、当前章、再露 1 个没开的;其余收成一个「🔒 +N」 */
+  const chips=document.createElement("div");chips.id="chips";
+  const nextLock=CH.findIndex((c,i)=>i>curIdx&&!(fp||chapUnlocked(i)||chapDone(i)));
+  let hiddenCh=0;
+  CH.forEach((ch,i)=>{
+    const unlocked=fp||chapUnlocked(i)||chapDone(i);
+    if(!unlocked&&i!==nextLock){hiddenCh++;return;}
+    const cd=chapDone(i);
+    const chip=document.createElement("button");
+    chip.className="chip"+(i===sel?" cur":"")+(unlocked?"":" lock")+(cd?" done":"");
+    chip.title=t2(ch.name);
+    const nm=t2((ch.name.split("·")[0]||"").trim());
+    const rk=chRank(ch.id);
+    const badge=rk&&unlocked?`<span class="rankb">${t2(rk)}</span>`:"";
+    chip.innerHTML=(unlocked?(cd?`<span>${ch.emo}⭐</span>`:`<span>${ch.emo}${nm}</span>`):`<span>🔒</span>`)+badge;
+    if(unlocked)chip.style.borderColor=ch.color;
+    chip.onclick=()=>{
+      if(!unlocked){mapToast("先通过前面的章节哦");say("先通过前面的章节哦");return;}
+      mapSel=i;mapPicked=true;buildMap();mapTop();
+    };
+    chips.appendChild(chip);
+  });
+  if(hiddenCh){
+    const more=document.createElement("button");more.className="chip lock chipmore";more.textContent="🔒 +"+hiddenCh;
+    more.onclick=()=>{mapToast("先通过前面的章节哦");say("先通过前面的章节哦");};
+    chips.appendChild(more);
+  }
+  m.appendChild(chips);
+  /* 晋升路线(给家长看的,放下面):25K→10K→5K 实线（按整章通关比例填充），之后灰色虚段=未来内容 */
   const doneN=CH.reduce((a,c,i)=>a+(chapDone(i)?1:0),0);
   const f=CH.length?doneN/CH.length:0;
   const f1=Math.round(Math.min(1,f*2)*100),f2=Math.round(Math.max(0,Math.min(1,(f-.5)*2))*100);
@@ -401,55 +479,18 @@ function buildMap(){
     <span class="rk">5K</span><span class="rl dash"></span>
     <span class="rk dim">1K</span><span class="rl dash"></span>
     <span class="rk dim">1D</span><span class="rl dash"></span>
-    <span class="rk dim">5D</span><span class="rkfuture">未来内容</span>
+    <span class="rk dim">5D</span><span class="rkfuture">${t2("未来内容")}</span>
   </div>`;
   m.appendChild(rb);
-  /* 章节 chips：当前章高亮；已通关=emoji+⭐；未解锁=🔒；每个带级位徽章 */
-  const chips=document.createElement("div");chips.id="chips";
-  CH.forEach((ch,i)=>{
-    const unlocked=fp||chapUnlocked(i);
-    const cd=chapDone(i);
-    const chip=document.createElement("button");
-    chip.className="chip"+(i===sel?" cur":"")+(unlocked?"":" lock")+(cd?" done":"");
-    chip.title=ch.name;
-    const nm=(ch.name.split("·")[0]||"").trim();
-    const rk=chRank(ch.id);
-    const badge=rk?`<span class="rankb">${rk}</span>`:"";
-    chip.innerHTML=(unlocked?(cd?`<span>${ch.emo}⭐</span>`:`<span>${ch.emo}${nm}</span>`):`<span>🔒</span>`)+badge;
-    if(unlocked)chip.style.borderColor=ch.color;
-    chip.onclick=()=>{
-      if(!unlocked){mapToast("先通过前面的章节哦");say("先通过前面的章节哦");return;}
-      mapSel=i;buildMap();
-      const card=document.querySelector("#map .chap.cur");
-      if(card)card.scrollIntoView({block:"center",behavior:"smooth"});
-    };
-    chips.appendChild(chip);
-  });
-  m.appendChild(chips);
-  /* 当前章：完整卡片 + 📍 大头针 */
-  const ch=CH[sel];
-  const d=document.createElement("div");d.className="chap cur";d.style.borderColor=ch.color;
-  const done=ch.levels.filter(l=>prog[l.key]).length;
-  const ZIMG={1:"zone_gate",7:"zone_lounge",8:"zone_spring",10:"zone_temple"};
-  const zi=ZIMG[ch.id]?`<img src="assets/v2/${ZIMG[ch.id]}.png" style="width:100%;height:88px;object-fit:cover;border-radius:14px;margin-bottom:8px" onerror="this.remove()">`:"";
-  const rk=chRank(ch.id);
-  d.innerHTML=`<span class="pin">📍</span>`+zi+`<h2>${ch.emo} ${ch.name}${rk?`<span class="rankb">${rk}</span>`:""}<span class="cnt">⭐${done}/${ch.levels.length}</span></h2>`;
-  const ns=document.createElement("div");ns.className="nodes";
-  let firstOpen=FLAT.findIndex(l=>!prog[l.key]);if(firstOpen<0)firstOpen=FLAT.length;
-  ch.levels.forEach(lv=>{
-    const n=document.createElement("div");
-    const lock=!fp&&FLAT.indexOf(lv)>firstOpen;
-    n.className="node"+(lock?" lock":"")+(prog[lv.key]?" done":"");
-    if(!lock)n.style.background=ch.color;
-    n.innerHTML=`<span class="ic">${lock?"🔒":lv.ic}</span>${lv.name}`;
-    n.onclick=()=>{if(lock){mapToast("先通过前面的关卡哦！");msg("先通过前面的关卡哦！");say("先通过前面的关卡哦");return;}start(lv);};
-    ns.appendChild(n);
-  });
-  d.appendChild(ns);m.appendChild(d);
   /* 底部小字说明 */
   const note=document.createElement("div");note.id="rankNote";
-  note.textContent="级位徽章 = 本章知识点常见对应区间；真实棋力需要题量 + 真人对局，通关 ≠ 达标";
+  note.textContent=t2("级位徽章 = 本章知识点常见对应区间；真实棋力需要题量 + 真人对局，通关 ≠ 达标");
   m.appendChild(note);
+}
+/* 回到地图顶上:当前关的卡片就在最上面 */
+function mapTop(){
+  const q=document.getElementById("qzApp");if(q)q.scrollTop=0;
+  try{window.scrollTo(0,0);}catch(e){}
 }
 function show(s){
   /* 合并态:回"世界"=收起课程浮层回 3D(2D 广场/内部不再出现) */
@@ -462,11 +503,13 @@ function show(s){
   }
   ["world","inside","map","game"].forEach(id=>$(id).classList.toggle("on",s===id));
   $("backBtn").style.visibility=s==="game"?"visible":"hidden";
-  $("worldBtn").style.display=(s==="map")?"inline-block":"none";
+  $("backBtn").toggleAttribute("data-off",s!=="game"); /* 手机窄屏:用不上时连位置也让出来 */
+  /* 3D 课堂里左上角已有「回大路」,不再放第二个回世界的钮 */
+  $("worldBtn").style.display=(s==="map"&&!window.QZ_EMBED)?"inline-block":"none";
   if(s==="world")startWorld();
   else if(s==="inside")startAmbient();
   else stopWorld();
-  if(s==="map")buildMap();
+  if(s==="map"){buildMap();mapTop();}
 }
 
 /* ---------- 按钮区 ---------- */
@@ -474,7 +517,7 @@ function buttons(list){
   const b=$("btns");b.innerHTML="";
   for(const[txt,cls,fn]of list){const x=document.createElement("button");
     // 同一窑美学:按钮文字剥离前置 emoji(按钮文字不进语音,安全)
-    x.className="big "+cls;x.textContent=t2(txt.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/,""));x.onclick=fn;b.appendChild(x);}
+    x.className="big "+cls;x.dataset.zh=txt.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/,"");x.textContent=t2(x.dataset.zh);x.onclick=fn;b.appendChild(x);}
 }
 function stdButtons(){
   const a=[["💡 提示","alt",doHint],["🔄 重来","gray",()=>start(cur)]];
@@ -485,11 +528,17 @@ function stdButtons(){
   }
   buttons(a);
 }
-function winButtons(){
-  const a=[["🔄 再玩一次","gray",()=>start(cur)]];
+/* 去下一关:先掐掉还在念的夸奖,再开新关 */
+function goNext(i){window.__stop2D&&__stop2D();window.__stop3D&&__stop3D();start(FLAT[i+1]);}
+function winButtons(lost){
+  const a=[];
   const i=FLAT.indexOf(cur);
-  if(cur.t==="play"&&hist.length)a.unshift(["📖 复盘","blue",openReview]);
-  if(i<FLAT.length-1)a.push(["➡ 下一关","",()=>start(FLAT[i+1])]);
+  /* 赢了:「下一关」排第一、最醒目;输了:照旧先复盘/再玩,「下一关」不抢眼 */
+  if(!lost&&i<FLAT.length-1)a.push(["➡ 下一关","next",()=>goNext(i)]);
+  if(lost&&cur.t==="play"&&hist.length)a.push(["📖 复盘","blue",openReview]);
+  a.push(["🔄 再玩一次","gray",()=>start(cur)]);
+  if(lost&&i<FLAT.length-1)a.push(["➡ 下一关","",()=>goNext(i)]);
+  if(!lost&&cur.t==="play"&&hist.length)a.push(["📖 复盘","blue",openReview]);
   if(rompOffer)a.push(["🫧 出去撒欢！","goldbtn",()=>{
     if(window.QZ_EMBED&&window.QZ_HOST&&QZ_HOST.romp)QZ_HOST.romp(cur.key);
     else location.href="world3d.html?romp=1&back="+encodeURIComponent(cur.key);}]);
@@ -499,8 +548,10 @@ function winButtons(){
 /* ---------- 开始关卡 ---------- */
 function start(lv){
   if(demoTok)demoTok.dead=true;
-  seqNo++;usedHint=false;rompOffer=false;sessSave(sessGet());
+  seqNo++;usedHint=false;rompOffer=false;lastLost=false;sessSave(sessGet());
   cur=lv;const N=lv.size;
+  mapSel=CH.indexOf(lv.ch);mapPicked=chapDone(mapSel);   /* 回地图时停在这一章;重玩学完的章就留在那 */
+  refreshStars();
   B=Array.from({length:N},()=>Array(N).fill(0));
   (lv.stones||[]).forEach(([c,r,v])=>B[c][r]=v);
   marks=[];lastMove=null;busy=false;over=false;found=[];wrong=0;dblStep=0;turn=1;hist=[];rev=null;demoDone=false;koPt=null;passCnt=0;capMe=0;capAI=0;
@@ -508,12 +559,16 @@ function start(lv){
   if(lv.t==="demo"){
     buttons([["🔁 再看一遍","alt",()=>start(lv)],["✅ 我学会啦","",async()=>{
       const i=FLAT.indexOf(cur),mySeq=seqNo;
-      $("btns").innerHTML="";
+      if(demoTok)demoTok.dead=true;
       if(!prog[cur.key]){saveWin();}
-      confetti();sWin();sayId("dm_learn1");
-      await wait(1400);
-      if(seqNo!==mySeq)return;
-      start(FLAT[i+1]);}]]);
+      confetti();sWin();
+      /* 马上给「下一关」:夸奖照念,念完自己走;不想听就点 */
+      const go=()=>{if(seqNo!==mySeq||lessonAway())return;if(i<FLAT.length-1)goNext(i);else show("map");};
+      buttons([["➡ 下一关","next",go]]);
+      sayId("dm_learn1");
+      await wait(1400);if(seqNo!==mySeq)return;
+      await waitSpeech(6000);
+      go();}]]);
     demoTok={dead:false};runDemo(lv.script,demoTok);return;
   }
   stdButtons();
@@ -531,7 +586,7 @@ function start(lv){
 
 /* ---------- 演示模式 ---------- */
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-let seqNo=0,usedHint=false,rompOffer=false;
+let seqNo=0,usedHint=false,rompOffer=false,lastLost=false;
 function sessGet(){
   let s=LS.obj("qz2_sess")||{};
   if(!s.last||Date.now()-s.last>1800000)s={wins:0,t0:Date.now()};
@@ -550,15 +605,17 @@ function moonDue(){
   const played=Date.now()-(s.t0||Date.now());
   if(played<20*60000)return false;
   if(s.moonAt&&Date.now()-s.moonAt<8*60000)return false;
-  s.moonAt=Date.now();sessSave(s);
   return true;
 }
+function moonMark(){const s=sessGet();s.moonAt=Date.now();sessSave(s);}
 function praiseState(){
   const st=LS.obj("qz2_praise")||{recent:[],streak:0};
   if(!Array.isArray(st.recent))st.recent=[];
   if(typeof st.streak!=="number"||!isFinite(st.streak))st.streak=0;
   return st;}
 function savePraise(st){try{localStorage.setItem("qz2_praise",JSON.stringify(st));}catch(e){}}
+/* 课堂已经收起来(回大路/回地图):后面排着队的话和动作都别再放了 */
+const lessonAway=()=>!$("game").classList.contains("on")||!!(window.QZ_EMBED&&$("qzApp")&&!$("qzApp").classList.contains("on"));
 async function waitSpeech(cap){
   const t0=performance.now();
   while(performance.now()-t0<(cap||9000)){
@@ -633,51 +690,47 @@ function starFly(){
 function win(text,vo){winSequence(text,vo);}
 async function winSequence(text,vo){
   over=true;
-  const mySeq=seqNo,myKey=cur.key,t0=performance.now();
-  const dead=()=>seqNo!==mySeq||!over||!cur||cur.key!==myKey;
+  const mySeq=seqNo,myKey=cur.key;
+  const dead=()=>seqNo!==mySeq||!over||!cur||cur.key!==myKey||!!rev||lessonAway();   /* 复盘开着也别再插话 */
   const firstClear=!prog[cur.key];
   if(firstClear){prog[cur.key]=true;persistProg();}
   let bonus=null;
   if(firstClear&&cur.ch&&EPMAP[cur.ch.id]&&cur.ch.levels.every(l=>prog[l.key]))
     bonus="🎬 整章通关！今晚的奖励：看《小喵小汪学围棋》第 "+EPMAP[cur.ch.id]+" 集！";
-  const bb=$("btns");bb.innerHTML="";bb.style.opacity="0";
-  sWin();
-  cv.classList.add("winpulse");setTimeout(()=>{try{cv.classList.remove("winpulse");}catch(e){}},950);
-  await wait(450);if(dead())return;
-  confetti();
-  await wait(250);if(dead())return;
-  msg(text,false);
-  const pr=firstClear?pickPraise(firstClear):null;
-  if(pr){sayId(pr);await wait(300);await waitSpeech(4500);if(dead())return;await wait(220);}
-  say(vo||text);
-  await wait(400);await waitSpeech(9000);if(dead())return;
-  await wait(200);if(dead())return;
-  if(firstClear){sStar();starFly();await wait(700);if(dead())return;}
-  else refreshStars();
-  if(bonus){
-    msg(text+"　"+bonus,false);
-    if(soundOn)say(bonus);
-    confetti();
-    await wait(300);await waitSpeech(9000);if(dead())return;
-  }
-  const elapsed=performance.now()-t0;
-  if(elapsed<2600)await wait(2600-elapsed);
-  if(dead())return;
+  /* 按钮马上给:夸奖照念,不想听的直接点「下一关」过去 */
   const wins=(!pvp&&!freeplay())?sessWin():0;
   const moon=(!pvp&&!freeplay())&&moonDue();
   rompOffer=!moon&&wins>0&&wins%3===0;
   winButtons();
   if(moon){
-    const a=[...$("btns").querySelectorAll("button")];
     const x=document.createElement("button");
-    x.className="big goldbtn";x.textContent="今天到这里";
+    x.className="big goldbtn";x.dataset.zh="今天到这里";x.textContent=t2(x.dataset.zh);
     x.onclick=async()=>{sayId("mn_bye1");$("btns").innerHTML="";await wait(1500);show("world");};
     $("btns").appendChild(x);
   }
-  bb.style.opacity="";
+  $("btns").style.opacity="";
+  msg(bonus?[].concat(text,bonus):text,false);
+  sWin();
+  cv.classList.add("winpulse");setTimeout(()=>{try{cv.classList.remove("winpulse");}catch(e){}},950);
+  await wait(450);if(dead())return;
+  confetti();
+  await wait(250);if(dead())return;
+  const pr=firstClear?pickPraise(firstClear):null;
+  if(pr){sayId(pr);await wait(300);await waitSpeech(4500);if(dead())return;await wait(220);}
+  say(vo||[].concat(text).join("　"));
+  await wait(400);await waitSpeech(9000);if(dead())return;
+  await wait(200);if(dead())return;
+  if(firstClear){sStar();starFly();await wait(700);if(dead())return;}
+  else refreshStars();
+  if(bonus){
+    if(soundOn)say(bonus);
+    confetti();
+    await wait(300);await waitSpeech(9000);if(dead())return;
+  }
   if(moon){
     await wait(350);
     if(!dead()){
+      moonMark();
       msg("今天下了好多棋，眼睛想休息啦。今天拿到 "+starCount()+" 颗星！",false);
       sayId("mn_time1");
     }
@@ -688,7 +741,7 @@ function delayedButtons(ms){
   const bb=$("btns");bb.innerHTML="";bb.style.opacity="0";
   setTimeout(()=>{
     if(seqNo!==mySeq||!cur||cur.key!==myKey)return;
-    winButtons();bb.style.opacity="";
+    lastLost=true;winButtons(true);bb.style.opacity="";
   },ms);
 }
 function fail(text){sNo();msg(text);cv.classList.add("shake");setTimeout(()=>cv.classList.remove("shake"),350);}
@@ -836,11 +889,12 @@ function openReview(){
   if(busy){msg("糯糯正在想棋，等它下完再复盘哦！");return;}
   if(!hist.length){msg("还没下棋呢！先下几手，才有可以复盘的棋谱呀！");return;}
   rev={idx:0};
+  window.__stop2D&&__stop2D();refreshStars();
   drawRev();
   buttons([["◀ 上一手","gray",()=>{if(rev.idx>0){rev.idx--;drawRev();}}],
            ["下一手 ▶","blue",()=>{if(rev.idx<hist.length-1){rev.idx++;drawRev();}}],
            ["↩ 退出复盘","alt",()=>{rev=null;
-             if(over)winButtons();else stdButtons();
+             if(over)winButtons(lastLost);else stdButtons();
              B=hist[hist.length-1].board.map(x=>x.slice());lastMove=null;draw();
              msg(over?"复盘结束！每盘棋看一遍自己的⚠️，进步飞快！":"回到对局，该你下啦！");}]]);
   say("复盘时间！我们一手一手看");
@@ -849,7 +903,7 @@ function drawRev(){
   const h=hist[rev.idx];
   B=h.board.map(x=>x.slice());lastMove=[h.c,h.r,h.col];marks=[];draw();
   const who=h.col===1?"你":"熊猫";
-  msg("第 "+(rev.idx+1)+"/"+hist.length+" 手 · "+who+"下在这里　"+(h.note||"平稳的一手"),false);
+  msg(["第 "+(rev.idx+1)+"/"+hist.length+" 手 · "+who+"下在这里",h.note||"平稳的一手"],false);
   if(h.note)say(h.note);
 }
 
@@ -1072,14 +1126,14 @@ function scoreGame(){
   const txt="数子结果：黑 "+sb+" — 白 "+w+(komi?"（含贴目 "+komi+"）":"");
   if(pvp){
     winButtons();
-    msg(txt+(sb>w?"　黑棋赢啦！🏆":sb<w?"　白棋赢啦！🏆":"　平局！"),false);
+    msg([txt,sb>w?"黑棋赢啦！🏆":sb<w?"白棋赢啦！🏆":"平局！"],false);
     say(sb>w?"数完啦！黑棋的地盘更大，黑棋赢啦！":sb<w?"数完啦！白棋的地盘更大，白棋赢啦！":"数完啦！两边一样大，平局！");
     if(sb!==w){sWin();confetti();}
     return;
   }
-  if(sb>w){win(txt+"　你围的地盘更大，你赢啦！🏆","数完啦！你围的地盘更大，你赢啦！");return;}
+  if(sb>w){win([txt,"你围的地盘更大，你赢啦！🏆"],"数完啦！你围的地盘更大，你赢啦！");return;}
   sNo();delayedButtons(800);
-  msg(txt+(sb<w?"　这次糯糯的地盘大一点。复盘想想：哪里还能围得更大？":"　平局！再来一盘分出胜负！"),false);
+  msg([txt,sb<w?"这次糯糯的地盘大一点。复盘想想：哪里还能围得更大？":"平局！再来一盘分出胜负！"],false);
   say(sb<w?"这次糯糯的地盘大一点。复盘想想，哪里还能围得更大？":"平局！再来一盘分出胜负！");
 }
 
@@ -1096,29 +1150,26 @@ $("sndBtn").onclick=()=>{soundOn=!soundOn;$("sndBtn").classList.toggle("muted",!
   else if($("world").classList.contains("on"))startAmbient();};
 const LANG_LABEL={zh:"中",en:"EN",de:"DE"}; /* 图标由 hud_lang 物料出 */
 function refreshLangBtn(){$("langBtn").textContent=LANG_LABEL[LANG]||"🗣 中";}
+/* 页面里写死的中文(顶栏、广场、弹窗)一次换掉;动态拼的字由各自函数重画 */
 function applyLang2D(){
   refreshLangBtn();
-  /* 顶栏静态文字随语言切(保留前置 emoji) */
-  try{
-    const setKeep=(id,zh)=>{const el=$(id);if(!el)return;
-      const m=el.textContent.match(/^([^\u4e00-\u9fa5A-Za-z0-9]+)/);
-      el.textContent=(m?m[1]:"")+t2(zh);};
-    setKeep("backBtn","地图");setKeep("worldBtn","看风景");setKeep("ttl","棋子大冒险");
-  }catch(e){}
+  try{if(window.QZLANG)QZLANG.applyDom($("qzApp")||document.body);}catch(e){}
   try{buildMap();refreshStars();}catch(e){}
-  if(cur&&$("game").classList.contains("on"))msg(lastMsg,false);
+  try{if($("world").classList.contains("on"))buildHotspots();}catch(e){}
+  try{document.querySelectorAll("#btns button").forEach(b=>{if(b.dataset.zh)b.textContent=t2(b.dataset.zh);});}catch(e){}
+  if(cur&&$("game").classList.contains("on")){renderMsg();draw();}
 }
 window.__qzApplyLang=()=>{
-  LANG=LS.get("qz_lang")||"zh";
+  LANG=(window.QZLANG&&QZLANG.get())||LS.get("qz_lang")||"zh";
   if(LANG!=="zh"&&LANG!=="en"&&LANG!=="de")LANG="zh";
   applyLang2D();
 };
 $("langBtn").onclick=()=>{
-  LANG=LANG==="zh"?"en":LANG==="en"?"de":"zh";
-  LS.set("qz_lang",LANG);
-  applyLang2D();
-  window.__applyLang&&__applyLang(); /* 同步 3D 世界牌子 */
+  const next=LANG==="zh"?"en":LANG==="en"?"de":"zh";
+  if(window.QZLANG){QZLANG.set(next);return;}
+  LANG=next;LS.set("qz_lang",LANG);applyLang2D();window.__applyLang&&__applyLang();
 };
+if(window.QZLANG)QZLANG.on(l=>{LANG=l;applyLang2D();window.__applyLang&&__applyLang();});
 applyLang2D();
 window.addEventListener("resize",()=>{if(cur&&$("game").classList.contains("on"))layout();});
 
@@ -1138,7 +1189,7 @@ function parentHTML(){
   <div class="gloss">⏱ 本次已玩约 ${Math.max(0,Math.round((Date.now()-(sessGet().t0||Date.now()))/60000))} 分钟 · 满 20 分钟糯糯会温柔提醒休息（不强制锁定）</div>
   <div class="task"><input type="checkbox" id="t0" ${tk[0]?"checked":""}> 看动画《小喵小汪学围棋》第 ${EP} 集（B站搜索，约15分钟）</div>
   <div class="task"><input type="checkbox" id="t1" ${tk[1]?"checked":""}> 棋子大冒险闯关 1–2 关（约15分钟）</div>
-  <div class="task"><input type="checkbox" id="t2" ${tk[2]?"checked":""}> ${isWeekend?"COSUMI 5路实战 1盘：<a href='https://playgo.to/cn' target='_blank'>playgo.to/cn</a>":"和孩子下一盘吃子棋（勇士谷·家人模式）"}</div>
+  <div class="task"><input type="checkbox" id="t2" ${tk[2]?"checked":""}> ${isWeekend?"COSUMI 5路实战 1盘：<a href='https://www.cosumi.net/en/' target='_blank' rel='noopener'>cosumi.net</a>":"和孩子下一盘吃子棋（勇士谷·家人模式）"}</div>
   <h3>🧪 体验模式</h3>
   <div class="task" style="flex-wrap:wrap">
     <button class="big blue" id="freeBtn" style="flex:1;min-width:200px">${freeplay()?"🔒 恢复闯关模式":"🔓 体验模式：打开所有锁"}</button>
@@ -1149,17 +1200,18 @@ function parentHTML(){
   <div class="gloss"><b>吃子棋</b>：谁先提掉对方一颗棋子谁赢，全世界儿童围棋启蒙的标准第一课。围地和胜负规则等 25K 以后再教。</div>
   <h3>🎁 免费宝库（现在就用）</h3>
   <div class="res">🎬 <b>《小喵小汪学围棋》30集动画</b>：B站搜索「小喵小汪学围棋」——本期主课，零基础到10级<div class="lt">第1–90天 · 每天1集，3天一轮复习</div></div>
-  <div class="res">🌐 <b>COSUMI</b>：<a href="https://playgo.to/cn" target="_blank">playgo.to/cn</a> 浏览器免费人机，从5路开始<div class="lt">第36天起 · 周末实战场</div></div>
-  <div class="res">📖 <b>互动规则教程（中文）</b>：<a href="http://playgo.to/iwtg/cn_simple/" target="_blank">The Interactive Way To Go</a><div class="lt">家长预习用，讲得最清楚</div></div>
+  <div class="res">🌐 <b>COSUMI</b>：<a href="https://www.cosumi.net/en/" target="_blank" rel="noopener">cosumi.net</a> 浏览器免费人机，从5路开始<div class="lt">第36天起 · 周末实战场</div></div>
+  <div class="res">📖 <b>互动规则教程</b>：<a href="https://online-go.com/learn-to-play-go" target="_blank" rel="noopener">online-go.com/learn-to-play-go</a><div class="lt">家长预习用，跟着点一遍就会；页面按浏览器语言显示（含中文、德语）</div></div>
   <h3>🔒 以后再用（启蒙毕业后解锁）</h3>
   <div class="res">📚 <b>101围棋</b>：<a href="https://www.101weiqi.com" target="_blank">101weiqi.com</a> 上万道分级死活题+错题本<div class="lt">约第4个月起（15K题区）</div></div>
   <div class="res">🤖 <b>KaTrain</b>：<a href="https://github.com/sanderland/katrain" target="_blank">github.com/sanderland/katrain</a> 可调段位AI陪练+自动复盘<div class="lt">约第6个月起（9路分级对抗）</div></div>
   <div class="res">🌍 <b>OGS / 野狐</b>：<a href="https://online-go.com" target="_blank">online-go.com</a>（真人对弈，第2年起）</div>
-  <p style="color:#999;font-size:13px">付费资源（道场、教练课、赛事）规划在业余2段后再评估——在那之前，以上免费体系足够。完整90天计划见项目 docs/。</p>
+  <p style="color:#999;font-size:13px">付费资源（道场、教练课、赛事）规划在业余2段后再评估——在那之前，以上免费体系足够。</p>
   <div style="text-align:center;margin-top:10px"><button class="big" id="closeModal">知道啦</button></div>`;
 }
-$("parentBtn").onclick=()=>{
+function openParent(){
   $("modalBody").innerHTML=parentHTML();
+  if(window.QZLANG)QZLANG.applyDom($("modalBody"));
   $("modal").classList.add("on");
   ["t0","t1","t2"].forEach((id,i)=>{$(id).onchange=()=>{
     const tk=taskState();
@@ -1167,12 +1219,14 @@ $("parentBtn").onclick=()=>{
   $("freeBtn").onclick=()=>{
     if(freeplay())LS.del("qz2_freeplay");
     else LS.set("qz2_freeplay","1");
-    $("freeBtn").textContent=freeplay()?"🔒 恢复闯关模式":"🔓 体验模式：打开所有锁";
+    $("freeBtn").textContent=t2(freeplay()?"🔒 恢复闯关模式":"🔓 体验模式：打开所有锁");
     if($("map").classList.contains("on"))buildMap();
     if($("world").classList.contains("on"))buildHotspots();
   };
   $("closeModal").onclick=()=>$("modal").classList.remove("on");
-};
+}
+/* 大人门:按住 3 秒 + 两位数加法(qz-gate.js)。门脚本没加载就不开,宁可打不开 */
+$("parentBtn").onclick=()=>{if(window.QZGate)QZGate.open(openParent);};
 
 /* ---------- 漫游世界（照片级雪世界·方案A） ---------- */
 const ASSETDIR="assets/";
@@ -1202,21 +1256,24 @@ function buildHotspots(){
   let curI=CH.findIndex((ch,i)=>chapUnlocked(i)&&!ch.levels.every(l=>prog[l.key]));
   if(curI<0)curI=CH.length-1;
   const dotPos=i=>HOT[i]||[6+((i-HOT.length)%8)*12.5,7+Math.floor((i-HOT.length)/8)*8];
+  let lockedShown=0;
   CH.forEach((ch,i)=>{
-    const unlocked=chapUnlocked(i),done=ch.levels.every(l=>prog[l.key]);
+    const done=ch.levels.every(l=>prog[l.key]),unlocked=chapUnlocked(i)||done;
+    if(!unlocked&&i!==curI&&(i<curI||++lockedShown>1))return;
     const pos=dotPos(i);
     const b=document.createElement("button");
-    b.style.left=pos[0]+"%";b.style.top=pos[1]+"%";
+    /* 现在这间的大头针夹在屏幕里,别钉在边上只露半个(孩子点不着) */
+    b.style.left=i===curI?"clamp(106px,"+pos[0]+"%,calc(100% - 106px))":pos[0]+"%";b.style.top=pos[1]+"%";
     if(i===BOARD_CH&&i!==curI){
       b.className="hot dot"+(unlocked?"":" lock");
-      b.textContent=unlocked?"⚔️":"🔒";b.title="大决战";
+      b.textContent=unlocked?"⚔️":"🔒";b.title=t2("大决战");
     }else if(i===curI){
       b.className="hot cur";
-      b.innerHTML='<span class="pinIco">📍</span> '+ch.emo+' '+(ch.name.split("·")[0]||"").trim();
+      b.innerHTML='<span class="pinIco">📍</span> '+ch.emo+' '+t2((ch.name.split("·")[0]||"").trim());
     }else{
       b.className="hot dot"+(unlocked?"":" lock");
       b.textContent=unlocked?(done?"⭐":ch.emo):"🔒";
-      b.title=(ch.name.split("·")[0]||"").trim();
+      b.title=t2((ch.name.split("·")[0]||"").trim());
     }
     b.onclick=ev=>{ev.stopPropagation();startAmbient();
       if(i===BOARD_CH){walkToPct(.5);setTimeout(()=>enterBoard(),650);return;}
@@ -1227,7 +1284,7 @@ function buildHotspots(){
 }
 function enterChapter(i){
   $("fade").classList.add("on");say(CH[i].name.split("·")[0]);
-  setTimeout(()=>{mapSel=i;show("map");$("fade").classList.remove("on");},460);
+  setTimeout(()=>{mapSel=i;mapPicked=true;show("map");$("fade").classList.remove("on");},460);
 }
 function enterBoard(){
   $("fade").classList.add("on");say("走进棋盘里面看看！");
@@ -1238,15 +1295,15 @@ $("duelBtn").onclick=()=>{
   startAmbient();
   if(chapUnlocked(BOARD_CH)){
     $("ifade").classList.add("on");say("勇士谷，大决战！");
-    setTimeout(()=>{mapSel=BOARD_CH;show("map");$("ifade").classList.remove("on");},460);
+    setTimeout(()=>{mapSel=BOARD_CH;mapPicked=true;show("map");$("ifade").classList.remove("on");},460);
   }else{
-    $("iHint").textContent="先点亮广场上的冰屋、学会所有本领，再来决战！";say("先去冰屋练本领哦");
-    setTimeout(()=>$("iHint").textContent=INSIDE_HINT,2600);
+    $("iHint").textContent=t2("先点亮广场上的冰屋、学会所有本领，再来决战！");say("先去冰屋练本领哦");
+    setTimeout(()=>$("iHint").textContent=t2(INSIDE_HINT),2600);
   }
 };
 $("plazaBtn").onclick=()=>show("world");
-function msgWorld(t){const h=$("wHint");if(!h)return;h.textContent=t;
-  setTimeout(()=>{h.textContent="点一座冰屋学一招 · 或走进棋盘内部";},2400);}
+function msgWorld(t){const h=$("wHint");if(!h)return;h.textContent=t2(t);
+  setTimeout(()=>{h.textContent=t2("点一座冰屋学一招 · 或走进棋盘内部");},2400);}
 function startWorld(){if(!rabReady)loadRabbit();buildHotspots();placeRab();startAmbient();}
 function stopWorld(){stopAmbient();}
 let welcomed=false;
@@ -1315,6 +1372,9 @@ $("ttl").onclick=()=>{
   const now=Date.now();tapN=(now-tapT<800)?tapN+1:1;tapT=now;
   if(tapN!==7)return;
   tapN=0;
+  if(window.QZGate)QZGate.open(parentUnlockOrReset);
+};
+function parentUnlockOrReset(){
   if(FLAT.some(l=>!prog[l.key])){
     FLAT.forEach(l=>prog[l.key]=true);
     LS.set(LSP,JSON.stringify(prog));
@@ -1323,13 +1383,13 @@ $("ttl").onclick=()=>{
     /* ⚠️ 绝不能用 localStorage.clear():会连别的孩子的档案、档案列表、语言音量一起抹掉。
        只清「当前这个孩子」的进度键。 */
     const who=(window.QZP&&QZP.active&&QZP.active().name)||"这个孩子";
-    if(confirm("将清零【"+who+"】的全部进度，从第一关重新开始。\n（其他孩子的存档不受影响）\n\n确定吗？")){
+    if(confirm(t2("将清零【"+who+"】的全部进度，从第一关重新开始。\n（其他孩子的存档不受影响）\n\n确定吗？"))){
       [LSP,LSS,"qz2_freeplay","qz2_sess","qz2_praise"].forEach(k=>LS.del(k));
       for(let d=0;d<400;d++)LS.del(LST+d);
       location.reload();
     }
   }
-};
+}
 buildMap();refreshStars();
 if(window.QZ_EMBED){
   /* 合并态:不自启,由 3D 世界经 window.QZ 召唤浮层 */
@@ -1339,7 +1399,7 @@ if(window.QZ_EMBED){
       /* n 优先按章节 id 解析(21/71 等稀疏 id),找不到才按 1 基序号 */
       let ci=CH.findIndex(c=>c.id===+n);
       if(ci<0)ci=Math.min(Math.max((+n||1)-1,0),CH.length-1);
-      mapSel=ci;
+      mapSel=ci;mapPicked=false;
       if(window.QZ_HOST)QZ_HOST.show();
       show("map");
     },

@@ -212,7 +212,7 @@
   .shake { animation:shk .3s; }
   @keyframes shk { 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
   #world { position:relative; width:100%; }
-  #plaza { position:relative; width:100vw; margin-left:calc(50% - 50vw); height:min(76vh,calc(100vh - 200px)); border-radius:0; overflow:hidden; box-shadow:0 6px 20px rgba(80,120,90,.18); touch-action:none; cursor:pointer; background:#CFE8F7; }
+  #plaza { position:relative; width:100vw; height:min(76vh,calc(100vh - 200px)); border-radius:0; overflow:hidden; box-shadow:0 6px 20px rgba(80,120,90,.18); touch-action:none; cursor:pointer; background:#CFE8F7; }
   #plazaBg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
   #rab { position:absolute; height:30%; bottom:4%; left:50%; transform:translateX(-50%); transition:left 1.05s ease,transform .2s ease; pointer-events:none; filter:drop-shadow(0 5px 5px rgba(0,0,0,.18)); animation:bob 1.6s ease-in-out infinite; }
   @keyframes bob { 50%{ margin-bottom:6px; } }
@@ -230,6 +230,48 @@
   #insideWrap { position:relative; width:100%; aspect-ratio:16/9; border-radius:18px; overflow:hidden; box-shadow:0 6px 20px rgba(80,120,90,.28); background:#CFE8F7; }
   #insideBg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; animation:kb 16s ease-in-out infinite alternate; }
   @keyframes kb { from{ transform:scale(1) translate(0,0);} to{ transform:scale(1.12) translate(-2%,-1.5%);} }
+  /* ===== 给五岁孩子:该玩的这一关最大最亮、会轻轻动;没开的收起来 ===== */
+  .nodes { justify-content:center; align-items:center; }
+  .node .nm { line-height:1.15; text-align:center; max-width:92%; overflow:hidden; }
+  .node.now { width:140px; height:140px; font-size:18px; order:-2; filter:brightness(1.08) saturate(1.08);
+    box-shadow:0 0 0 6px #fff, 0 0 0 11px var(--gold), 0 10px 30px rgba(242,199,110,.7);
+    animation:qzNow 1.4s ease-in-out infinite; }
+  .node.now .ic { font-size:52px; line-height:1.1; }
+  .nodes .brk { order:-1; flex-basis:100%; height:6px; }
+  @keyframes qzNow { 0%,100%{transform:scale(1)} 50%{transform:scale(1.07)} }
+  .nmore { min-width:54px; height:54px; border-radius:999px; padding:0 10px; background:#EFE8DA; color:#9b8c70;
+    display:flex; align-items:center; justify-content:center; font-weight:800; font-size:16px; }
+  .chipmore { opacity:.85; }
+  .bubtext { flex:1; min-width:0; }
+  #libKey { display:block; width:max-content; max-width:100%; margin-top:6px; background:#EAF5EA; color:#3c7a41; border-radius:999px;
+    padding:2px 10px; font-size:14px; font-weight:800; }
+  #libKey[hidden] { display:none; }
+  .big.next { font-size:21px; padding:14px 34px; animation:qzNext 1.4s ease-in-out infinite; }
+  @keyframes qzNext { 0%,100%{transform:scale(1)} 50%{transform:scale(1.07)} }
+  /* 顶栏:窄屏也不许撑出屏幕 */
+  header .ttl { min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:clamp(14px,2.8vw,18px); }
+  header .hudr { display:flex; gap:7px; flex:none; }
+  html, body { overflow-x:clip; }
+  #backBtn[data-off] { display:none; }
+  .chap h2 { flex-wrap:wrap; }
+  @media (max-width:480px){
+    header .ttl .ttl-txt, #worldBtn .w-txt { display:none; }
+    header .hudr { gap:5px; }
+  }
+  /* 2D 长卷地图:当前章节点更大、会动;卡片放最上面 */
+  .qzNode.cur { width:22%; animation:qzCur 1.6s ease-in-out infinite; }
+  @keyframes qzCur { 0%,100%{transform:translate(-50%,-50%) scale(1)} 50%{transform:translate(-50%,-50%) scale(1.1)} }
+  #qzCard.kid { margin:2px 0 14px; padding:34px 22px 62px;
+    background:url("assets/ui/final/frame_card.png?v=1") center/100% 100% no-repeat; }
+  #qzCard.kid .qzCardIn { position:static; }
+  #qzCard.kid .qzPlank span { font-size:clamp(11px,3vw,15px); line-height:1.1; padding:0 9%; text-align:center; }
+  #qzCard.kid .qzLvs { align-items:center; gap:12px; margin-top:8px; }
+  #qzCard.kid .qzLv { width:72px; min-width:0; }
+  #qzCard.kid .qzLv.now { width:136px; order:-2; animation:qzNext 1.4s ease-in-out infinite;
+    filter:drop-shadow(0 0 12px rgba(242,199,110,.95)) brightness(1.06); }
+  #qzCard.kid .qzLv.now span { font-size:18px; }
+  #qzCard.kid .brk { order:-1; flex-basis:100%; height:2px; }
+  #qzCard.kid .nmore { width:48px; min-width:48px; height:48px; }
 </style>
 <script>
 /* 合并版:线上入口统一为 3D 世界(index 只做深链转交);file:// 保留 2D 独立版离线可玩;?stay=QA 逃生门 */
@@ -237,16 +279,19 @@ if(location.protocol!=='file:'&&!/[?#&]stay/.test(location.search+location.hash)
   location.replace('world3d.html'+location.search+location.hash);
 }
 </script>
+<script src="i18n_ui.js?v=4" onerror="this.remove()"></script>
+<script src="qz-lang.js?v=1"></script>
+<script src="qz-gate.js?v=1"></script>
 </head>
 <body>
 <header>
-  <button class="pill" id="backBtn" style="visibility:hidden">地图</button>
-  <div class="ttl" id="ttl">🐰 棋子大冒险</div>
-  <div style="display:flex;gap:7px">
-    <button class="pill" id="worldBtn" style="display:none">🌿 看风景</button>
+  <button class="pill" id="backBtn" style="visibility:hidden" data-off>地图</button>
+  <div class="ttl" id="ttl">🐰 <span class="ttl-txt">棋子大冒险</span></div>
+  <div class="hudr">
+    <button class="pill" id="worldBtn" style="display:none">🌿 <span class="w-txt">看风景</span></button>
     <button class="pill" id="stars">0</button>
     <button class="pill icon" id="sndBtn" title="声音"></button>
-    <button class="pill icon" id="langBtn" title="语音语言">中</button>
+    <button class="pill icon" id="langBtn" title="语音语言" data-no-i18n>中</button>
     <button class="pill icon" id="parentBtn" title="家长"></button>
   </div>
 </header>
@@ -278,7 +323,7 @@ if(location.protocol!=='file:'&&!/[?#&]stay/.test(location.search+location.hash)
   </div>
   <div class="screen" id="map"></div>
   <div class="screen" id="game">
-    <div id="bubble"><span class="panda">🐰</span><span id="msg"></span></div>
+    <div id="bubble"><span class="panda">🐰</span><div class="bubtext" data-no-i18n><span id="msg"></span><span id="libKey" hidden></span></div></div>
     <canvas id="bd"></canvas>
     <div class="btnrow" id="btns"></div>
   </div>
@@ -289,10 +334,9 @@ if(location.protocol!=='file:'&&!/[?#&]stay/.test(location.search+location.hash)
 <script src="levels_dan.js?v=1" onerror="this.remove()"></script>
 <script src="levels_demos.js?v=2" onerror="this.remove()"></script>
 <script src="assets/voice/manifest.js?v=14"></script>
-<script src="i18n_ui.js?v=3" onerror="this.remove()"></script>
-<script src="qz-profile.js?v=2"></script>
-<script src="qz-engine.js?v=11"></script>
+<script src="qz-profile.js?v=3"></script>
+<script src="qz-engine.js?v=12"></script>
 <script src="map_anchors.js?v=2" onerror="this.remove()"></script>
-<script src="qz-map.js?v=4" onerror="this.remove()"></script>
+<script src="qz-map.js?v=5" onerror="this.remove()"></script>
 </body>
 </html>

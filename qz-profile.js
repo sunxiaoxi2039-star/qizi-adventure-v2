@@ -147,6 +147,10 @@
     avatars: AVATARS,
   };
 
+  /* 界面语言(qz-lang.js);默认名字「小棋手」跟着语言显示,自己起的名字原样 */
+  function T(s) { return window.QZLANG ? window.QZLANG.t(s) : s; }
+  function disp(n) { return /^(小棋手\d*|导入的存档)$/.test(n) ? T(n) : n; }
+
   /* ---- 切换面板(纯 DOM,不依赖引擎) ---- */
   QZP.openPanel = function () {
     if (document.getElementById("qzpMask")) return;
@@ -159,26 +163,26 @@
       "max-height:86vh;overflow:auto;box-shadow:0 12px 40px rgba(80,55,20,.3);";
     function render() {
       var l = readList(), a = activeId();
-      var h = '<div style="font-size:19px;font-weight:800;color:#B5651D;margin-bottom:4px">👨‍👩‍👧 谁在玩？</div>' +
-        '<div style="font-size:12px;color:#a98a52;margin-bottom:14px">每个孩子有自己的星星和进度，互不影响</div>';
+      var h = '<div style="font-size:19px;font-weight:800;color:#B5651D;margin-bottom:4px">👨‍👩‍👧 ' + T("谁在玩？") + '</div>' +
+        '<div style="font-size:12px;color:#a98a52;margin-bottom:14px">' + T("每个孩子有自己的星星和进度，互不影响") + '</div>';
       l.forEach(function (p) {
         var on = p.id === a;
         h += '<div data-sw="' + p.id + '" style="display:flex;align-items:center;gap:11px;padding:11px 12px;margin-bottom:8px;' +
           'border-radius:16px;cursor:pointer;background:' + (on ? "#EAF5EA" : "#fff") + ';border:2px solid ' + (on ? "#77B77A" : "#EFE4CC") + ';">' +
           '<span style="font-size:26px">' + p.avatar + "</span>" +
-          '<span style="flex:1;font-weight:800;color:#5a4326;font-size:15px">' + p.name + "</span>" +
-          (on ? '<span style="font-size:12px;color:#5E9E62;font-weight:800">正在玩</span>'
-              : '<span style="font-size:12px;color:#b0a48d">点这里切换</span>') +
+          '<span style="flex:1;font-weight:800;color:#5a4326;font-size:15px">' + disp(p.name) + "</span>" +
+          (on ? '<span style="font-size:12px;color:#5E9E62;font-weight:800">' + T("正在玩") + '</span>'
+              : '<span style="font-size:12px;color:#b0a48d">' + T("点这里切换") + '</span>') +
           (p.id !== 0 ? ' <span data-del="' + p.id + '" style="font-size:15px;color:#c9b8a0;padding:0 4px">✕</span>' : "") +
           "</div>";
       });
       h += '<button id="qzpAdd" style="width:100%;margin-top:6px;border:none;background:#77B77A;color:#fff;font-weight:800;' +
-        "font-size:15px;padding:12px;border-radius:14px;cursor:pointer;font-family:inherit\">➕ 添加一个孩子</button>" +
+        "font-size:15px;padding:12px;border-radius:14px;cursor:pointer;font-family:inherit\">➕ " + T("添加一个孩子") + "</button>" +
         '<div style="display:flex;gap:8px;margin-top:8px">' +
-        '<button id="qzpExp" style="flex:1;border:none;background:#F2C76E;color:#6b4a1d;font-weight:800;font-size:13px;padding:10px;border-radius:12px;cursor:pointer;font-family:inherit">📤 导出存档码</button>' +
-        '<button id="qzpImp" style="flex:1;border:none;background:#FBF9F4;color:#8a6a3a;font-weight:800;font-size:13px;padding:10px;border-radius:12px;cursor:pointer;border:1.5px solid #EADFC8;font-family:inherit">📥 导入</button>' +
+        '<button id="qzpExp" style="flex:1;border:none;background:#F2C76E;color:#6b4a1d;font-weight:800;font-size:13px;padding:10px;border-radius:12px;cursor:pointer;font-family:inherit">📤 ' + T("导出存档码") + '</button>' +
+        '<button id="qzpImp" style="flex:1;border:none;background:#FBF9F4;color:#8a6a3a;font-weight:800;font-size:13px;padding:10px;border-radius:12px;cursor:pointer;border:1.5px solid #EADFC8;font-family:inherit">📥 ' + T("导入") + '</button>' +
         "</div>" +
-        '<button id="qzpClose" style="width:100%;margin-top:10px;border:none;background:transparent;color:#a98a52;font-weight:700;font-size:13px;padding:8px;cursor:pointer;font-family:inherit">关闭</button>';
+        '<button id="qzpClose" style="width:100%;margin-top:10px;border:none;background:transparent;color:#a98a52;font-weight:700;font-size:13px;padding:8px;cursor:pointer;font-family:inherit">' + T("关闭") + '</button>';
       box.innerHTML = h;
       box.querySelectorAll("[data-sw]").forEach(function (el) {
         el.onclick = function (ev) {
@@ -190,27 +194,32 @@
         el.onclick = function (ev) {
           ev.stopPropagation();
           var id = +el.dataset.del, p = readList().filter(function (x) { return x.id === id; })[0];
-          if (confirm("删除「" + (p ? p.name : "") + "」的全部进度？不能恢复哦。")) { QZP.remove(id); render(); }
+          /* 删进度恢复不了:先过大人门(qz-gate.js),门没加载就不删 */
+          if (window.QZGate) window.QZGate.open(function () {
+            if (confirm(T("删除「" + (p ? disp(p.name) : "") + "」的全部进度？不能恢复哦。"))) { QZP.remove(id); render(); }
+          });
         };
       });
       box.querySelector("#qzpAdd").onclick = function () {
-        var n = prompt("这个孩子叫什么名字？", "小棋手" + (readList().length + 1));
+        var def = "小棋手" + (readList().length + 1), shown = T(def);
+        var n = prompt(T("这个孩子叫什么名字？"), shown);
         if (n === null) return;
-        QZP.switchTo(QZP.create(n.trim()));
+        n = n.trim();
+        QZP.switchTo(QZP.create(n === shown ? def : n));
       };
       box.querySelector("#qzpExp").onclick = function () {
         var c = QZP.exportCode();
-        if (!c) { alert("导出失败了"); return; }
+        if (!c) { alert(T("导出失败了")); return; }
         try {
           navigator.clipboard.writeText(c);
-          alert("存档码已复制！\n\n在另一台设备上打开游戏 → 谁在玩 → 导入，粘贴即可。");
-        } catch (e) { prompt("复制这串存档码：", c); }
+          alert(T("存档码已复制！\n\n在另一台设备上打开游戏 → 谁在玩 → 导入，粘贴即可。"));
+        } catch (e) { prompt(T("复制这串存档码："), c); }
       };
       box.querySelector("#qzpImp").onclick = function () {
-        var c = prompt("粘贴存档码（QZ1 开头）：");
+        var c = prompt(T("粘贴存档码（QZ1 开头）："));
         if (!c) return;
         if (QZP.importCode(c.trim())) location.reload();
-        else alert("这串码不对哦，检查一下有没有复制完整。");
+        else alert(T("这串码不对哦，检查一下有没有复制完整。"));
       };
       box.querySelector("#qzpClose").onclick = function () { mask.remove(); };
     }
@@ -227,7 +236,9 @@
     var b = document.createElement("button");
     b.id = "qzpChip";
     b.innerHTML = '<span style="font-size:17px">' + p.avatar + "</span>";
-    b.title = "当前：" + p.name + "（点击切换孩子）";
+    var title = function () { b.title = T("当前：" + disp(p.name) + "（点击切换孩子）"); };
+    title();
+    if (window.QZLANG) window.QZLANG.on(title);
     b.style.cssText = "position:fixed;right:14px;top:110px;z-index:46;border:none;cursor:pointer;" +
       "width:40px;height:40px;border-radius:50%;background:#FBF9F4;display:flex;align-items:center;justify-content:center;" +
       "box-shadow:0 2px 0 #EFE4CC,0 4px 10px rgba(120,80,20,.15);font-family:inherit;";

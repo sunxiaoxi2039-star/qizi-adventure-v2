@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>棋子大冒险 · 展示版</title>
-<meta name="description" content="跟着糯糯，从第一颗棋子走到冲段。六个白瓷世界、232 关、2858 句提前配好的 AI 配音，双击就能玩的围棋启蒙。">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700;900&family=Noto+Sans+SC:wght@400;500;700;900&display=swap">
+<meta name="description" content="跟着糯糯，从第一颗棋子走到冲段。六个白瓷世界、232 关、2858 句提前配好的 AI 配音，打开网页就能玩的围棋启蒙。">
+<script src="i18n_ui.js?v=4" onerror="this.remove()"></script>
+<script src="qz-lang.js?v=1"></script>
 <style>
 :root{
   --porc:#FBF9F4;--cream:#FFF7E8;--cream2:#F3E9DA;--wood:#D9A86C;--wood2:#C89A5B;--sage:#77B77A;--sage2:#A8CC9A;
@@ -33,6 +33,12 @@ button{font-family:inherit}
 .nav a.cta{font-size:13px;font-weight:900;background:var(--ink);color:var(--porc);padding:8px 16px;border-radius:999px;margin-left:4px;transition:.2s}
 .nav a.cta:hover{background:#000;transform:translateY(-1px)}
 @media(max-width:720px){.nav a.l{display:none}.nav{padding-left:14px}}
+html[lang="de"],html[lang="en"]{--serif:Georgia,"Times New Roman",serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.nav .logo i{margin-right:16px}
+.nav .lang{display:flex;gap:2px;margin-left:6px}
+.nav .lang button{border:none;background:transparent;color:var(--ink2);font-weight:900;font-size:12px;padding:8px 8px;border-radius:999px;cursor:pointer;min-width:32px}
+.nav .lang button.on{background:var(--gold);color:var(--ink)}
+@media(max-width:480px){.nav .logo-t{display:none}.nav .logo{margin-right:0}.nav a.cta{padding:8px 12px;margin-left:2px}}
 @media(max-width:900px){.hero .btns{justify-content:center}}
 
 /* ---------- 开屏 ---------- */
@@ -185,11 +191,12 @@ h2{font-family:var(--serif);font-weight:900;font-size:clamp(30px,4.4vw,56px);let
 <body>
 
 <nav class="nav">
-  <span class="logo"><i></i>棋子大冒险</span>
+  <span class="logo"><i></i><span class="logo-t">棋子大冒险</span></span>
   <a class="l" href="#worlds">六世界</a>
   <a class="l" href="#play">现场试玩</a>
   <a class="l" href="#nums">数字</a>
   <a class="l" href="#parents">家长</a>
+  <span class="lang" data-no-i18n><button type="button" data-l="zh">中</button><button type="button" data-l="de">DE</button><button type="button" data-l="en">EN</button></span>
   <a class="cta" href="world3d.html">开始冒险</a>
 </nav>
 
@@ -199,7 +206,7 @@ h2{font-family:var(--serif);font-weight:900;font-size:clamp(30px,4.4vw,56px);let
   <div id="fallbackHero"><img src="assets/show/bunny_front.png" alt="糯糯"></div>
   <div id="loader"><div><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><p>糯糯正在摆棋子…</p></div></div>
   <div class="copy">
-    <span class="eyebrow">围棋启蒙 · 4–8 岁 · 双击就能玩</span>
+    <span class="eyebrow">围棋启蒙 · 4–8 岁 · 打开网页就能玩</span>
     <h1><span>棋</span><span>子</span><span>大</span><span>冒</span><span>险</span></h1>
     <p class="sub">跟着白瓷小兔糯糯，从第一颗棋子走到冲段。六个世界、232 关、2858 句提前配好的 AI 配音。</p>
     <div class="btns">
@@ -277,7 +284,7 @@ h2{font-family:var(--serif);font-weight:900;font-size:clamp(30px,4.4vw,56px);let
         <div class="cap"><div><b>课堂 · 第 1 关</b><br><span>糯糯配音带着走，点错不骂人</span></div><a href="index.html?stay=1&ch=1" target="_blank" rel="noopener">全屏打开 ↗</a></div>
       </div>
     </div>
-    <div class="playhint"><span>两个窗口都是项目原版文件，没有另做一套</span><span>首次加载会下载模型，稍等两秒</span><span>没网也能玩：双击 HTML 就开</span></div>
+    <div class="playhint"><span>两个窗口都是项目原版文件，没有另做一套</span><span>首次加载会下载模型，稍等两秒</span><span>网页版要联网打开，不用注册</span></div>
   </div>
 </section>
 
@@ -294,7 +301,7 @@ h2{font-family:var(--serif);font-weight:900;font-size:clamp(30px,4.4vw,56px);let
       <div class="num reveal"><b data-n="2858">0</b><span>句 AI 配音 · 提前合成好</span></div>
       <div class="num reveal"><b>3<em>语</em></b><span>中 · 英 · 德 同步</span></div>
       <div class="num reveal"><b data-n="6">0</b><span>个世界 · 一条棋盘路</span></div>
-      <div class="num reveal"><b>0<em>后端</em></b><span>离线可玩 · 不收集任何数据</span></div>
+      <div class="num reveal"><b>0<em>后端</em></b><span>不用注册 · 不收集任何数据</span></div>
     </div>
   </div>
 </section>
@@ -327,7 +334,7 @@ h2{font-family:var(--serif);font-weight:900;font-size:clamp(30px,4.4vw,56px);let
     </div>
     <div class="grid">
       <div class="hcard reveal"><h4><i>✓</i>课程覆盖 25 级到 5 级的骨架</h4><p>232 关按六个世界顺序排开，从「气」到对局阶梯。它是一套完整的启蒙骨架，不是「学完就是 5 级」的承诺，段位要靠真实对局积累。</p></div>
-      <div class="hcard reveal"><h4><i>✓</i>全部离线，零账号零收集</h4><p>没有服务器、没有登录、没有任何上传。双击 HTML 文件就能开，进度只存在这台电脑的浏览器里。</p></div>
+      <div class="hcard reveal"><h4><i>✓</i>零账号，零收集</h4><p>没有后端、没有登录、没有任何上传，也不装统计。网页版要联网打开；进度只存在这台设备的浏览器里。</p></div>
       <div class="hcard reveal"><h4><i>✓</i>配音是提前合成的 AI 语音</h4><p>2858 句全部用 AI 语音（MiniMax speech-02-hd）提前合成成音频文件，中文、英文、德语三语，不是真人录音。项目有硬规矩：不许让浏览器自带的机器朗读临时念。</p></div>
       <div class="hcard reveal"><h4><i>✓</i>每次改动跑四道自检</h4><p>180 关自动判分回归、反向验证、3D 教室端到端、浏览器机器朗读扫描，四道闸门全绿才允许合并或部署。</p></div>
       <div class="hcard warn reveal"><h4><i>!</i>建议家长陪前三关</h4><p>孩子第一次见「气」这个概念，旁边有人一起数会快很多。之后可以放手。</p></div>
@@ -351,6 +358,28 @@ h2{font-family:var(--serif);font-weight:900;font-size:clamp(30px,4.4vw,56px);let
     <div><a href="world3d.html">3D 世界</a><a href="index.html?stay=1">2D 课堂</a><a href="#top">回到顶部</a></div>
   </div>
 </footer>
+
+<!-- ===== 语言 ===== -->
+<script>
+(function(){
+  var L=window.QZLANG;if(!L)return;
+  var h1=document.querySelector('.hero h1'),zhH1=h1&&h1.innerHTML,desc=document.querySelector('meta[name="description"]');
+  function apply(){
+    var l=L.get();
+    if(h1){
+      /* 大标题是逐字飞入的:德/英换成两个词(要排在 applyDom 之前,单个汉字不进词典) */
+      h1.innerHTML=l==='zh'?zhH1:L.t('棋子大冒险').match(/[^- ]+[- ]?/g).map(function(w){return '<span>'+w.trim()+'</span>'+(/ $/.test(w)?' ':'');}).join('');
+      h1.style.fontSize=l==='zh'?'':'clamp(36px,8vw,96px)';
+    }
+    L.applyDom(document.body);
+    if(desc)L.applyDom(desc);
+    document.querySelectorAll('.nav .lang button').forEach(function(b){b.classList.toggle('on',b.dataset.l===l);});
+  }
+  document.querySelectorAll('.nav .lang button').forEach(function(b){b.onclick=function(){L.set(b.dataset.l);};});
+  L.on(apply);
+  apply();
+})();
+</script>
 
 <!-- ===== 页面交互 ===== -->
 <script>
